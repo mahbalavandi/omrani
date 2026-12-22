@@ -33,15 +33,16 @@ void main() {
                 SearchableDropdownFilter(
                   key: 'design',
                   label: 'طرح',
-                  allLabel: 'همه طرح‌ها',
+                  allLabel:
+                      'همه طرح‌ها با عنوانی طولانی که باید کامل دیده شود',
                   options: [
                     SearchableDropdownFilterOption(
                       value: 'one',
-                      title: 'طرح یک',
+                      title: 'طرح یک با عنوان طولانی برای آزمون راست‌چین',
                     ),
                     SearchableDropdownFilterOption(
                       value: 'two',
-                      title: 'طرح دو',
+                      title: 'طرح دو با عنوان طولانی برای آزمون راست‌چین',
                     ),
                   ],
                 ),
@@ -55,14 +56,22 @@ void main() {
 
       await tester.tap(find.byType(InkWell));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.textContaining('همه طرح‌ها'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('طرح دو').last);
+      final filterText = tester.widget<Text>(
+        find.text('طرح دو با عنوان طولانی برای آزمون راست‌چین').last,
+      );
+      expect(filterText.textAlign, TextAlign.right);
+      expect(filterText.softWrap, isTrue);
+      await tester.tap(
+        find.text('طرح دو با عنوان طولانی برای آزمون راست‌چین').last,
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('پروژه الف'), findsNothing);
       expect(find.text('پروژه ب'), findsOneWidget);
       expect(find.text('پروژه پ'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       final tiles = tester
           .widgetList<ListTile>(find.byType(ListTile))
           .toList();
