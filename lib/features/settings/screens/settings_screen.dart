@@ -127,6 +127,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Map<String, String> _settings = {};
   Map<String, Set<String>> _selectedPrintFields = {};
   Map<String, String> _printPaperSizes = {};
+  Map<String, String> _printListTitles = {};
+  Map<String, String> _printOrientations = {};
   List<Map<String, dynamic>> _signers = [];
   List<Map<String, dynamic>> _roles = [];
   String _paperSize = 'a4';
@@ -172,6 +174,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _printPaperSizes = {
         for (final listKey in ['documents', 'work_items'])
           listKey: FilteredListPdfService.selectedPaperSize(_settings, listKey),
+      };
+      _printListTitles = {
+        for (final listKey in ['documents', 'work_items'])
+          listKey: FilteredListPdfService.selectedTitle(_settings, listKey),
+      };
+      _printOrientations = {
+        for (final listKey in ['documents', 'work_items'])
+          listKey: FilteredListPdfService.selectedOrientation(
+            _settings,
+            listKey,
+          ),
       };
       _signers = results[1] as List<Map<String, dynamic>>;
       _roles = results[2] as List<Map<String, dynamic>>;
@@ -233,6 +246,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               entry.value.join(','),
         for (final entry in _printPaperSizes.entries)
           FilteredListPdfService.paperSizeSettingKeyFor(entry.key):
+              entry.value,
+        for (final entry in _printListTitles.entries)
+          FilteredListPdfService.titleSettingKeyFor(entry.key): entry.value,
+        for (final entry in _printOrientations.entries)
+          FilteredListPdfService.orientationSettingKeyFor(entry.key):
               entry.value,
         for (final entry in _controllers.entries)
           entry.key: entry.value.text.trim(),
@@ -799,9 +817,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),
         const Text(
-          'انتخاب کنید کدام ستون‌ها هنگام چاپ فهرست فیلترشده نمایش داده شوند.',
+          'عنوان، اندازه و جهت صفحه و ستون‌های خروجی فهرست فیلترشده را تنظیم کنید.',
         ),
         const SizedBox(height: 16),
+        TextFormField(
+          initialValue: _printListTitles[listKey] ??
+              FilteredListPdfService.defaultTitleFor(listKey),
+          decoration: const InputDecoration(
+            labelText: 'عنوان چاپ',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (value) => _printListTitles[listKey] = value,
+        ),
+        const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           initialValue: _printPaperSizes[listKey] ?? 'a4',
           decoration: const InputDecoration(
@@ -815,6 +843,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onChanged: (value) {
             if (value == null) return;
             setState(() => _printPaperSizes[listKey] = value);
+          },
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue:
+              _printOrientations[listKey] ??
+              FilteredListPdfService.landscapeOrientation,
+          decoration: const InputDecoration(
+            labelText: 'جهت صفحه',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: FilteredListPdfService.portraitOrientation,
+              child: Text('عمودی'),
+            ),
+            DropdownMenuItem(
+              value: FilteredListPdfService.landscapeOrientation,
+              child: Text('افقی'),
+            ),
+          ],
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() => _printOrientations[listKey] = value);
           },
         ),
         const Divider(height: 24),
