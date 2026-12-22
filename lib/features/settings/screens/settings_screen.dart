@@ -126,6 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final Map<String, TextEditingController> _controllers = {};
   Map<String, String> _settings = {};
   Map<String, Set<String>> _selectedPrintFields = {};
+  Map<String, String> _printPaperSizes = {};
   List<Map<String, dynamic>> _signers = [];
   List<Map<String, dynamic>> _roles = [];
   String _paperSize = 'a4';
@@ -167,6 +168,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _settings,
             listKey,
           ),
+      };
+      _printPaperSizes = {
+        for (final listKey in ['documents', 'work_items'])
+          listKey: FilteredListPdfService.selectedPaperSize(_settings, listKey),
       };
       _signers = results[1] as List<Map<String, dynamic>>;
       _roles = results[2] as List<Map<String, dynamic>>;
@@ -226,6 +231,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         for (final entry in _selectedPrintFields.entries)
           FilteredListPdfService.settingKeyFor(entry.key):
               entry.value.join(','),
+        for (final entry in _printPaperSizes.entries)
+          FilteredListPdfService.paperSizeSettingKeyFor(entry.key):
+              entry.value,
         for (final entry in _controllers.entries)
           entry.key: entry.value.text.trim(),
       };
@@ -792,6 +800,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 4),
         const Text(
           'انتخاب کنید کدام ستون‌ها هنگام چاپ فهرست فیلترشده نمایش داده شوند.',
+        ),
+        const SizedBox(height: 16),
+        DropdownButtonFormField<String>(
+          initialValue: _printPaperSizes[listKey] ?? 'a4',
+          decoration: const InputDecoration(
+            labelText: 'اندازه کاغذ چاپ',
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            for (final size in FilteredListPdfService.paperSizes)
+              DropdownMenuItem(value: size.key, child: Text(size.label)),
+          ],
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() => _printPaperSizes[listKey] = value);
+          },
         ),
         const Divider(height: 24),
         for (final field in fields)
