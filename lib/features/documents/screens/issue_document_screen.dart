@@ -55,6 +55,8 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
   List<BudgetBalance> _liveBalances = [];
   Map<int, int> _designIdByProject = {};
   Map<int, String> _designTitleByProject = {};
+  Map<int, int> _fiscalYearIdByProject = {};
+  int? _activeFiscalYearId;
   List<Map<String, dynamic>> _fiscalYears = [];
   List<Map<String, dynamic>> _persons = [];
   List<Map<String, dynamic>> _personAccounts = [];
@@ -215,10 +217,12 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
       final balances = budgetRows.map(BudgetBalance.fromMap).toList();
       final designIdsByProject = <int, int>{};
       final designTitlesByProject = <int, String>{};
+      final fiscalYearIdsByProject = <int, int>{};
       for (final row in budgetRows) {
         final projectId = row['project_id'] as int;
         designIdsByProject[projectId] = row['design_id'] as int;
         designTitlesByProject[projectId] = row['design_title'].toString();
+        fiscalYearIdsByProject[projectId] = row['fiscal_year_id'] as int;
       }
       final fiscalYears = await service.getFiscalYears();
       final persons = await service.getPersons();
@@ -262,6 +266,10 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
         _liveBalances = balances;
         _designIdByProject = designIdsByProject;
         _designTitleByProject = designTitlesByProject;
+        _fiscalYearIdByProject = fiscalYearIdsByProject;
+        _activeFiscalYearId = activeYear.isEmpty
+            ? null
+            : activeYear.first['id'] as int;
         _fiscalYears = fiscalYears;
         _persons = persons;
         _personAccounts = accounts;
@@ -323,7 +331,7 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
         }
         _isLoading = false;
       });
-      if (_items.isEmpty && balances.isNotEmpty) _addNewRow();
+      if (_items.isEmpty && _budgetPickerBalances.isNotEmpty) _addNewRow();
     } catch (error) {
       if (!mounted) return;
       setState(() => _isLoading = false);
@@ -335,8 +343,8 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
   }
 
   void _addNewRow() {
-    if (_liveBalances.isEmpty) return;
-    final first = _liveBalances.first;
+    if (_budgetPickerBalances.isEmpty) return;
+    final first = _budgetPickerBalances.first;
     setState(() {
       _items.add(
         DocumentItemInput(
@@ -385,11 +393,11 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
     final resources = <String, String>{};
     final fasls = <String, String>{};
     final paymentTypes = <String, String>{};
-    for (final balance in _liveBalances) {
+    for (final balance in _budgetPickerBalances) {
       final designId = _designIdByProject[balance.projectId];
       final designTitle = _designTitleByProject[balance.projectId];
       if (designId != null && designTitle != null) {
-        designs[designId] = designTitle;
+        designs[designId.toString()] = designTitle;
       }
       projects[balance.projectId.toString()] = balance.projectTitle;
       resources[balance.resourceId.toString()] = balance.resourceTitle;
@@ -453,6 +461,18 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
         values: paymentTypes,
       ),
     ];
+  }
+
+  List<BudgetBalance> get _budgetPickerBalances {
+    final fiscalYearId = widget.documentId == null
+        ? _activeFiscalYearId
+        : _selectedFiscalYearId;
+    if (fiscalYearId == null) return [];
+    return _liveBalances
+        .where(
+          (balance) => _fiscalYearIdByProject[balance.projectId] == fiscalYearId,
+        )
+        .toList();
   }
 
   Future<void> _selectPerson(int? personId) async {
@@ -1430,7 +1450,7 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
               value: selectedBalance.isEmpty ? null : selectedBalance.first,
               filters: _budgetPickerFilters(),
               alternatingItemColors: true,
-              options: _liveBalances.map((balance) {
+              options: _budgetPickerBalances.map((balance) {
                 final compact = MediaQuery.sizeOf(context).width < 600;
                 final projectTitle =
                     compact && (balance.projectShortTitle?.isNotEmpty ?? false)
