@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' as intl;
@@ -369,13 +370,25 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
       if (WorkItemDetails.kindFromJson(detailsJson) != WorkItemKind.purchase) {
         return const [];
       }
+      final normalizedQuery = normalizeDigits(query.toLowerCase());
       return WorkItemDetails.purchaseReceiptsFromJson(detailsJson)
           .where(
             (receipt) =>
-                normalizeDigits(jsonEncode(receipt))
-                    .toLowerCase()
-                    .contains(normalizeDigits(query).toLowerCase()),
+                normalizeDigits(jsonEncode(receipt).toLowerCase())
+                    .contains(normalizedQuery),
           )
+          .map((receipt) {
+            final receiptRows = receipt['rows'] as List? ?? const [];
+            final hasMatchingRow = receiptRows.whereType<Map>().any(
+              (row) => normalizeDigits(
+                jsonEncode(row).toLowerCase(),
+              ).contains(normalizedQuery),
+            );
+            return {
+              'receipt': receipt,
+              'search_query': hasMatchingRow ? query : '',
+            };
+          })
           .toList();
     } on FormatException {
       return const [];
@@ -1571,6 +1584,66 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
     return _detailAmount(row['quantity']) * _detailAmount(row['unit_rate']);
   }
 
+  double _detailRowTotal(Map<String, dynamic> row) =>
+      _detailAmount(row['amount']) +
+      _detailAmount(row['vat_amount']) +
+      _detailAmount(row['charges_amount']) -
+      _detailAmount(row['discount_amount']);
+
+  double _purchaseDetailRowTotal(Map<String, dynamic> row) =>
+      _purchaseDetailBase(row) +
+      _detailAmount(row['vat_amount']) +
+      _detailAmount(row['charges_amount']) -
+      _detailAmount(row['discount_amount']);
+
+  Widget _workItemDetailTable(
+    BuildContext context, {
+    required List<List<String>> rows,
+    required Map<int, TableColumnWidth> columnWidths,
+    bool headerOnly = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final headers = rows.first;
+    final dataRows = rows.skip(1).toList();
+    final displayRows = headerOnly ? [headers] : dataRows;
+    return Table(
+      columnWidths: columnWidths,
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      border: TableBorder(
+        horizontalInside: BorderSide(color: colors.outlineVariant),
+        bottom: BorderSide(color: colors.outlineVariant),
+      ),
+      children: [
+        for (var index = 0; index < displayRows.length; index++)
+          TableRow(
+            decoration: BoxDecoration(
+              color: headerOnly
+                  ? colors.surfaceContainerHighest
+                  : index.isEven
+                  ? colors.surfaceContainerLow
+                  : colors.surface,
+            ),
+            children: [
+              for (final value in displayRows[index])
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    value,
+                    softWrap: true,
+                    textAlign: TextAlign.right,
+                    style: headerOnly
+                        ? Theme.of(context).textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          )
+                        : Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
   Future<void> _showWorkItemDetails(Map<String, dynamic> item) async {
     final paid = _detailAmount(item['paid_amount']);
     final total = _detailAmount(item['total_amount']);
@@ -1591,233 +1664,195 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
     } on FormatException {
       detailsError = 'قالب جزئیات ذخیره‌شده قابل خواندن نیست.';
     }
-    final Widget detailsContent;
+    final List<String> headers;
+    final List<List<String>> tableRows;
+    final Map<int, TableColumnWidth> columnWidths;
+    final double detailsTotal;
     if (detailsError != null) {
-      detailsContent = Text(detailsError);
+      headers = const ['خطا'];
+      tableRows = [
+        [detailsError],
+      ];
+      columnWidths = const {0: FlexColumnWidth(1)};
+      detailsTotal = 0;
     } else if (kind == WorkItemKind.service) {
-      detailsContent = serviceRows.isEmpty
-          ? const Text('ردیف جزئیاتی ثبت نشده است.')
-          : SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columns: const [
-                  DataColumn(label: Text('ردیف خدمات')),
-                  DataColumn(label: Text('مبلغ پایه')),
-                  DataColumn(label: Text('مالیات')),
-                  DataColumn(label: Text('عوارض')),
-                  DataColumn(label: Text('تخفیف')),
-                  DataColumn(label: Text('جمع')),
-                ],
-                rows: [
-                  for (var index = 0; index < serviceRows.length; index++)
-                    _serviceDetailRow(index, serviceRows[index]),
-                ],
-              ),
-            );
+      headers = const [
+        'ردیف خدمات',
+        'جزئیات مبالغ (ریال)',
+        'جمع کل ردیف (ریال)',
+      ];
+      tableRows = [
+        for (var index = 0; index < serviceRows.length; index++)
+          [
+            '${index + 1}. ${serviceRows[index]['title'] ?? ''}',
+            [
+              'مبلغ پایه: ${_amountFormat.format(_detailAmount(serviceRows[index]['amount']))}',
+              'مالیات: ${_amountFormat.format(_detailAmount(serviceRows[index]['vat_amount']))}',
+              'عوارض: ${_amountFormat.format(_detailAmount(serviceRows[index]['charges_amount']))}',
+              'تخفیف: ${_amountFormat.format(_detailAmount(serviceRows[index]['discount_amount']))}',
+            ].join('\n'),
+            _amountFormat.format(_detailRowTotal(serviceRows[index])),
+          ],
+      ];
+      columnWidths = const {
+        0: FlexColumnWidth(1.3),
+        1: FlexColumnWidth(1.8),
+        2: FlexColumnWidth(0.9),
+      };
+      detailsTotal = serviceRows.fold<double>(
+        0,
+        (sum, row) => sum + _detailRowTotal(row),
+      );
     } else {
-      final purchaseRows = [
+      headers = const [
+        'شماره / تاریخ قبض',
+        'نام و کد جنس',
+        'مقدار و واحد',
+        'جزئیات مبالغ (ریال)',
+        'جمع کل ردیف (ریال)',
+      ];
+      tableRows = [
         for (final receipt in purchaseReceipts)
           for (final row in (receipt['rows'] as List? ?? const [])
-              .whereType<Map>())
-            _purchaseDetailRow(receipt, Map<String, dynamic>.from(row)),
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row)))
+            [
+              'شماره: ${receipt['number']?.toString().trim().isNotEmpty == true ? receipt['number'] : '—'}\n'
+                  'تاریخ: ${receipt['date']?.toString().trim().isNotEmpty == true ? receipt['date'] : '—'}',
+              '${row['name'] ?? '—'}'
+                  '${row['code']?.toString().trim().isNotEmpty == true ? '\nکد: ${row['code']}' : ''}',
+              'مقدار: ${row['quantity'] ?? '—'}\n'
+                  'واحد: ${row['unit'] ?? '—'}'
+                  '${row['unit_code']?.toString().trim().isNotEmpty == true ? '\nکد واحد: ${row['unit_code']}' : ''}',
+              'نرخ واحد: ${_amountFormat.format(_detailAmount(row['unit_rate']))}\n'
+                  'پایه: ${_amountFormat.format(_purchaseDetailBase(row))}\n'
+                  'مالیات: ${_amountFormat.format(_detailAmount(row['vat_amount']))}\n'
+                  'عوارض: ${_amountFormat.format(_detailAmount(row['charges_amount']))}\n'
+                  'تخفیف: ${_amountFormat.format(_detailAmount(row['discount_amount']))}',
+              _amountFormat.format(_purchaseDetailRowTotal(row)),
+            ],
       ];
-      detailsContent = purchaseRows.isEmpty
-          ? const Text('ردیفی برای نمایش وجود ندارد.')
-          : SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columns: const [
-                  DataColumn(label: Text('قبض')),
-                  DataColumn(label: Text('تاریخ')),
-                  DataColumn(label: Text('نام جنس')),
-                  DataColumn(label: Text('کد')),
-                  DataColumn(label: Text('مقدار')),
-                  DataColumn(label: Text('واحد')),
-                  DataColumn(label: Text('نرخ واحد')),
-                  DataColumn(label: Text('مبلغ پایه')),
-                  DataColumn(label: Text('مالیات')),
-                  DataColumn(label: Text('عوارض')),
-                  DataColumn(label: Text('تخفیف')),
-                  DataColumn(label: Text('جمع')),
-                ],
-                rows: purchaseRows,
-              ),
+      columnWidths = const {
+        0: FlexColumnWidth(1.0),
+        1: FlexColumnWidth(1.1),
+        2: FlexColumnWidth(0.9),
+        3: FlexColumnWidth(1.6),
+        4: FlexColumnWidth(0.9),
+      };
+      detailsTotal = purchaseReceipts.fold<double>(0, (sum, receipt) {
+        final rows = (receipt['rows'] as List? ?? const []).whereType<Map>();
+        return sum +
+            rows.fold<double>(
+              0,
+              (receiptSum, row) =>
+                  receiptSum +
+                  _purchaseDetailRowTotal(Map<String, dynamic>.from(row)),
             );
+      });
     }
 
     final screenSize = MediaQuery.sizeOf(context);
-    final action = await showDialog<String>(
+    final table = [
+      headers,
+      ...tableRows,
+    ];
+    await showDialog<void>(
       context: context,
       builder: (dialogContext) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           title: Text(item['title'].toString()),
           content: SizedBox(
-            width: screenSize.width * 0.9 > 1100
-                ? 1100
-                : screenSize.width * 0.9,
-            height: screenSize.height * 0.62 > 560
-                ? 560
-                : screenSize.height * 0.62,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: DataTable(
-                      columns: const [
-                        DataColumn(label: Text('مشخصه')),
-                        DataColumn(label: Text('مقدار')),
-                      ],
-                      rows: [
-                        DataRow(
-                          cells: [
-                            const DataCell(Text('نوع و سال مالی')),
-                            DataCell(
-                              Text(
-                                '${kind == WorkItemKind.purchase ? 'خرید' : 'خدمات'} | ${item['fiscal_year_title'] ?? 'نامشخص'}',
-                              ),
-                            ),
-                          ],
+            width: math.min(screenSize.width * 0.9, 1100.0).toDouble(),
+            height: math.min(screenSize.height * 0.68, 600.0).toDouble(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Wrap(
+                      spacing: 16,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          'نوع: ${kind == WorkItemKind.purchase ? 'خرید' : 'خدمات'}',
                         ),
-                        DataRow(
-                          cells: [
-                            const DataCell(Text('واحد بهره‌بردار')),
-                            DataCell(
-                              Text(
-                                item['operating_unit']?.toString() ??
-                                    'تعیین نشده',
-                              ),
-                            ),
-                          ],
+                        Text('سال مالی: ${item['fiscal_year_title'] ?? '—'}'),
+                        Text('واحد: ${item['operating_unit'] ?? '—'}'),
+                        Text('مدیر: ${item['unit_manager_name'] ?? '—'}'),
+                        Text('ذینفع: ${item['person_name'] ?? '—'}'),
+                        Text(
+                          'کل: ${_amountFormat.format(total)} ریال',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
-                        DataRow(
-                          cells: [
-                            const DataCell(Text('مدیر واحد')),
-                            DataCell(
-                              Text(
-                                item['unit_manager_name']?.toString() ?? '—',
-                              ),
-                            ),
-                          ],
-                        ),
-                        DataRow(
-                          cells: [
-                            const DataCell(Text('ذینفع')),
-                            DataCell(
-                              Text(
-                                '${item['person_name'] ?? '—'}'
-                                '${item['national_id'] == null || item['national_id'].toString().isEmpty ? '' : ' | شناسه: ${item['national_id']}'}',
-                              ),
-                            ),
-                          ],
-                        ),
-                        DataRow(
-                          cells: [
-                            const DataCell(Text('توضیحات')),
-                            DataCell(
-                              Text(item['description']?.toString() ?? '—'),
-                            ),
-                          ],
-                        ),
-                        DataRow(
-                          cells: [
-                            const DataCell(Text('کل / پرداخت‌شده / مانده')),
-                            DataCell(
-                              Text(
-                                '${_amountFormat.format(total)} / ${_amountFormat.format(paid)} / ${_amountFormat.format(remaining)} ریال',
-                              ),
-                            ),
-                          ],
+                        Text('پرداخت‌شده: ${_amountFormat.format(paid)} ریال'),
+                        Text(
+                          'مانده: ${_amountFormat.format(remaining)} ریال',
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'ریز جزئیات',
-                    style: Theme.of(dialogContext).textTheme.titleMedium,
+                ),
+                if ((item['description']?.toString().trim() ?? '').isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text('توضیحات: ${item['description']}'),
                   ),
-                  const SizedBox(height: 8),
-                  detailsContent,
+                const SizedBox(height: 4),
+                if (tableRows.isEmpty && detailsError == null)
+                  const Expanded(
+                    child: Center(
+                      child: Text('ریز جزئیاتی برای نمایش وجود ندارد.'),
+                    ),
+                  )
+                else ...[
+                  _workItemDetailTable(
+                    dialogContext,
+                    rows: [headers],
+                    columnWidths: columnWidths,
+                    headerOnly: true,
+                  ),
+                  Expanded(
+                    child: detailsError != null
+                        ? SingleChildScrollView(
+                            child: _workItemDetailTable(
+                              dialogContext,
+                              rows: table,
+                              columnWidths: columnWidths,
+                            ),
+                          )
+                        : tableRows.isEmpty
+                        ? const Center(
+                            child: Text('ریز جزئیاتی برای نمایش وجود ندارد.'),
+                          )
+                        : SingleChildScrollView(
+                            child: _workItemDetailTable(
+                              dialogContext,
+                              rows: table,
+                              columnWidths: columnWidths,
+                            ),
+                          ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'جمع کل جزئیات: ${_amountFormat.format(detailsTotal)} ریال',
+                        style: Theme.of(dialogContext)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
                 ],
-              ),
+              ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('بستن'),
-            ),
-            if (paid == 0)
-              TextButton.icon(
-                onPressed: () => Navigator.pop(dialogContext, 'delete'),
-                icon: const Icon(Icons.delete, color: Colors.red),
-                label: const Text('حذف'),
-              ),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(dialogContext, 'edit'),
-              icon: const Icon(Icons.edit),
-              label: const Text('ویرایش'),
-            ),
-          ],
         ),
       ),
-    );
-    if (!mounted) return;
-    if (action == 'edit') {
-      await _showCreateDialog(existing: item);
-    } else if (action == 'delete' && paid == 0) {
-      await _deleteWorkItem(item);
-    }
-  }
-
-  DataRow _serviceDetailRow(int index, Map<String, dynamic> row) {
-    final amount = _detailAmount(row['amount']);
-    final vat = _detailAmount(row['vat_amount']);
-    final charges = _detailAmount(row['charges_amount']);
-    final discount = _detailAmount(row['discount_amount']);
-    return DataRow(
-      cells: [
-        DataCell(Text('${index + 1}. ${row['title'] ?? ''}')),
-        DataCell(Text(_amountFormat.format(amount))),
-        DataCell(Text(_amountFormat.format(vat))),
-        DataCell(Text(_amountFormat.format(charges))),
-        DataCell(Text(_amountFormat.format(discount))),
-        DataCell(Text(_amountFormat.format(amount + vat + charges - discount))),
-      ],
-    );
-  }
-
-  DataRow _purchaseDetailRow(
-    Map<String, dynamic> receipt,
-    Map<String, dynamic> row,
-  ) {
-    final base = _purchaseDetailBase(row);
-    final vat = _detailAmount(row['vat_amount']);
-    final charges = _detailAmount(row['charges_amount']);
-    final discount = _detailAmount(row['discount_amount']);
-    return DataRow(
-      cells: [
-        DataCell(Text(receipt['number']?.toString() ?? '—')),
-        DataCell(Text(receipt['date']?.toString() ?? '—')),
-        DataCell(Text(row['name']?.toString() ?? '')),
-        DataCell(Text(row['code']?.toString() ?? '')),
-        DataCell(Text(row['quantity']?.toString() ?? '')),
-        DataCell(
-          Text(
-            '${row['unit'] ?? ''}'
-            '${row['unit_code'] == null || row['unit_code'].toString().isEmpty ? '' : ' (${row['unit_code']})'}',
-          ),
-        ),
-        DataCell(Text(_amountFormat.format(_detailAmount(row['unit_rate'])))),
-        DataCell(Text(_amountFormat.format(base))),
-        DataCell(Text(_amountFormat.format(vat))),
-        DataCell(Text(_amountFormat.format(charges))),
-        DataCell(Text(_amountFormat.format(discount))),
-        DataCell(Text(_amountFormat.format(base + vat + charges - discount))),
-      ],
     );
   }
 
@@ -1928,7 +1963,15 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                             vertical: 10,
                           ),
                         );
-                        const filterStyle = TextStyle(fontSize: 13);
+                        final filterStyle = TextStyle(
+                          fontSize: 13,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        );
+                        final dropdownTextStyle = TextStyle(
+                          fontSize: 13,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        );
+                        final colors = Theme.of(context).colorScheme;
                         return Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -1943,6 +1986,9 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                 decoration: fieldDecoration.copyWith(
                                   labelText:
                                       'جستجو در عنوان، جزئیات و واحد بهره‌بردار',
+                                  labelStyle: TextStyle(color: colors.onSurface),
+                                  floatingLabelStyle:
+                                      TextStyle(color: colors.primary),
                                   prefixIcon: const Icon(Icons.search),
                                 ),
                               ),
@@ -1953,16 +1999,21 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                 initialValue: _filterFiscalYearId,
                                 isExpanded: true,
                                 style: filterStyle,
+                                iconEnabledColor: colors.onSurface,
                                 decoration: fieldDecoration.copyWith(
                                   labelText: 'فیلتر سال مالی',
+                                  labelStyle: TextStyle(color: colors.onSurface),
+                                  floatingLabelStyle:
+                                      TextStyle(color: colors.primary),
                                 ),
                                 items: [
-                                  const DropdownMenuItem<int?>(
+                                  DropdownMenuItem<int?>(
                                     value: null,
                                     alignment: AlignmentDirectional.centerEnd,
                                     child: Text(
                                       'همه سال‌های مالی',
                                       textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
                                     ),
                                   ),
                                   for (final year in _fiscalYears)
@@ -1973,6 +2024,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                       child: Text(
                                         year['title'].toString(),
                                         textAlign: TextAlign.right,
+                                        style: dropdownTextStyle,
                                       ),
                                     ),
                                 ],
@@ -1987,16 +2039,21 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                 initialValue: _filterKind,
                                 isExpanded: true,
                                 style: filterStyle,
+                                iconEnabledColor: colors.onSurface,
                                 decoration: fieldDecoration.copyWith(
-                                  labelText: 'فیلتر نوع',
+                                  labelText: 'فیلتر نوع خدمات/خرید',
+                                  labelStyle: TextStyle(color: colors.onSurface),
+                                  floatingLabelStyle:
+                                      TextStyle(color: colors.primary),
                                 ),
-                                items: const [
+                                items: [
                                   DropdownMenuItem<WorkItemKind?>(
                                     value: null,
                                     alignment: AlignmentDirectional.centerEnd,
                                     child: Text(
                                       'خدمات و خرید',
                                       textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
                                     ),
                                   ),
                                   DropdownMenuItem<WorkItemKind?>(
@@ -2005,6 +2062,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                     child: Text(
                                       'خدمات',
                                       textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
                                     ),
                                   ),
                                   DropdownMenuItem<WorkItemKind?>(
@@ -2013,6 +2071,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                     child: Text(
                                       'خرید',
                                       textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
                                     ),
                                   ),
                                 ],
@@ -2026,16 +2085,21 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                 initialValue: _filterUnitSignerId,
                                 isExpanded: true,
                                 style: filterStyle,
+                                iconEnabledColor: colors.onSurface,
                                 decoration: fieldDecoration.copyWith(
                                   labelText: 'فیلتر واحد بهره‌بردار',
+                                  labelStyle: TextStyle(color: colors.onSurface),
+                                  floatingLabelStyle:
+                                      TextStyle(color: colors.primary),
                                 ),
                                 items: [
-                                  const DropdownMenuItem<int?>(
+                                  DropdownMenuItem<int?>(
                                     value: null,
                                     alignment: AlignmentDirectional.centerEnd,
                                     child: Text(
                                       'همه واحدها',
                                       textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
                                     ),
                                   ),
                                   for (final signer in _unitSigners)
@@ -2047,6 +2111,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                         '${signer['unit']} - ${signer['full_name']}',
                                         textAlign: TextAlign.right,
                                         overflow: TextOverflow.ellipsis,
+                                        style: dropdownTextStyle,
                                       ),
                                     ),
                                 ],
@@ -2209,17 +2274,28 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                                     showPurchaseReceiptSummaryDialog(
                                                       context,
                                                       matchingReceipts[
-                                                          receiptIndex],
+                                                              receiptIndex]
+                                                          ['receipt']
+                                                          as Map<
+                                                            String,
+                                                            dynamic
+                                                          >,
                                                       title:
-                                                          'خلاصه قبض انبار ${matchingReceipts[receiptIndex]['number']}',
+                                                          'خلاصه قبض انبار ${matchingReceipts[receiptIndex]['receipt']['number']}',
+                                                      searchQuery:
+                                                          matchingReceipts[
+                                                                  receiptIndex]
+                                                              ['search_query']
+                                                              ?.toString() ??
+                                                          '',
                                                     ),
                                                 icon: const Icon(
                                                   Icons.receipt_long,
                                                   size: 18,
                                                 ),
                                                 label: Text(
-                                                  'قبض ${matchingReceipts[receiptIndex]['number']}'
-                                                  ' (${matchingReceipts[receiptIndex]['date']})',
+                                                  'قبض ${matchingReceipts[receiptIndex]['receipt']['number']}'
+                                                  ' (${matchingReceipts[receiptIndex]['receipt']['date']})',
                                                 ),
                                               ),
                                           ],
