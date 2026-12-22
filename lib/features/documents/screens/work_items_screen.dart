@@ -1601,6 +1601,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
     required List<List<String>> rows,
     required Map<int, TableColumnWidth> columnWidths,
     bool headerOnly = false,
+    Set<int> highlightedRows = const {},
   }) {
     final colors = Theme.of(context).colorScheme;
     final headers = rows.first;
@@ -1619,6 +1620,8 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
             decoration: BoxDecoration(
               color: headerOnly
                   ? colors.surfaceContainerHighest
+                  : highlightedRows.contains(index)
+                  ? colors.tertiaryContainer
                   : index.isEven
                   ? colors.surfaceContainerLow
                   : colors.surface,
@@ -1643,7 +1646,10 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
     );
   }
 
-  Future<void> _showWorkItemDetails(Map<String, dynamic> item) async {
+  Future<void> _showWorkItemDetails(
+    Map<String, dynamic> item, {
+    String searchQuery = '',
+  }) async {
     final paid = _detailAmount(item['paid_amount']);
     final total = _detailAmount(item['total_amount']);
     final remaining = _detailAmount(item['remaining_amount']);
@@ -1663,6 +1669,18 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
     } on FormatException {
       detailsError = 'قالب جزئیات ذخیره‌شده قابل خواندن نیست.';
     }
+    if (detailsError == null && kind == WorkItemKind.purchase) {
+      await _showPurchaseWorkItemDetails(
+        item,
+        purchaseReceipts,
+        paid: paid,
+        total: total,
+        remaining: remaining,
+        searchQuery: searchQuery,
+      );
+      return;
+    }
+
     final List<String> headers;
     final List<List<String>> tableRows;
     final Map<int, TableColumnWidth> columnWidths;
@@ -1703,52 +1721,10 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
         (sum, row) => sum + _detailRowTotal(row),
       );
     } else {
-      headers = const [
-        'شماره / تاریخ قبض',
-        'نام و کد جنس',
-        'مقدار و واحد',
-        'جزئیات مبالغ (ریال)',
-        'جمع کل ردیف (ریال)',
-      ];
-      tableRows = [
-        for (final receipt in purchaseReceipts)
-          for (final row
-              in (receipt['rows'] as List? ?? const []).whereType<Map>().map(
-                (row) => Map<String, dynamic>.from(row),
-              ))
-            [
-              'شماره: ${receipt['number']?.toString().trim().isNotEmpty == true ? receipt['number'] : '—'}\n'
-                  'تاریخ: ${receipt['date']?.toString().trim().isNotEmpty == true ? receipt['date'] : '—'}',
-              '${row['name'] ?? '—'}'
-                  '${row['code']?.toString().trim().isNotEmpty == true ? '\nکد: ${row['code']}' : ''}',
-              'مقدار: ${row['quantity'] ?? '—'}\n'
-                  'واحد: ${row['unit'] ?? '—'}'
-                  '${row['unit_code']?.toString().trim().isNotEmpty == true ? '\nکد واحد: ${row['unit_code']}' : ''}',
-              'نرخ واحد: ${_amountFormat.format(_detailAmount(row['unit_rate']))}\n'
-                  'پایه: ${_amountFormat.format(_purchaseDetailBase(row))}\n'
-                  'مالیات: ${_amountFormat.format(_detailAmount(row['vat_amount']))}\n'
-                  'عوارض: ${_amountFormat.format(_detailAmount(row['charges_amount']))}\n'
-                  'تخفیف: ${_amountFormat.format(_detailAmount(row['discount_amount']))}',
-              _amountFormat.format(_purchaseDetailRowTotal(row)),
-            ],
-      ];
-      columnWidths = const {
-        0: FlexColumnWidth(1.0),
-        1: FlexColumnWidth(1.1),
-        2: FlexColumnWidth(0.9),
-        3: FlexColumnWidth(1.6),
-        4: FlexColumnWidth(0.9),
-      };
-      detailsTotal = purchaseReceipts.fold<double>(0, (sum, receipt) {
-        final rows = (receipt['rows'] as List? ?? const []).whereType<Map>();
-        return sum +
-            rows.fold<double>(
-              0,
-              (receiptSum, row) =>
-                  receiptSum +
-                  _purchaseDetailRowTotal(Map<String, dynamic>.from(row)),
-            );
-      });
+      headers = const ['ریز جزئیات'];
+      tableRows = const [];
+      columnWidths = const {0: FlexColumnWidth(1)};
+      detailsTotal = 0;
     }
 
     final screenSize = MediaQuery.sizeOf(context);
@@ -1848,6 +1824,280 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _showPurchaseWorkItemDetails(
+    Map<String, dynamic> item,
+    List<Map<String, dynamic>> receipts, {
+    required double paid,
+    required double total,
+    required double remaining,
+    required String searchQuery,
+  }) async {
+    if (receipts.isEmpty) {
+      _showMessage('برای این خرید قبضی ثبت نشده است.');
+      return;
+    }
+
+    final normalizedQuery = normalizeDigits(searchQuery.trim().toLowerCase());
+    var selectedReceiptIndex = 0;
+    var initialSearchQuery = '';
+    if (normalizedQuery.isNotEmpty) {
+      for (var index = 0; index < receipts.length; index++) {
+        final rows = (receipts[index]['rows'] as List? ?? const [])
+            .whereType<Map>();
+        final hasMatchingRow = rows.any(
+          (row) => normalizeDigits(jsonEncode(row).toLowerCase()).contains(
+            normalizedQuery,
+          ),
+        );
+        if (hasMatchingRow) {
+          selectedReceiptIndex = index;
+          initialSearchQuery = searchQuery;
+          break;
+        }
+      }
+    }
+
+    final searchController = TextEditingController(text: initialSearchQuery);
+    final screenSize = MediaQuery.sizeOf(context);
+    const tableHeaders = [
+      'ردیف',
+      'نام و کد جنس',
+      'مقدار و واحد',
+      'جزئیات مبالغ (ریال)',
+      'جمع کل ردیف (ریال)',
+    ];
+    const columnWidths = {
+      0: FlexColumnWidth(0.4),
+      1: FlexColumnWidth(1.2),
+      2: FlexColumnWidth(1.0),
+      3: FlexColumnWidth(1.6),
+      4: FlexColumnWidth(1.0),
+    };
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: StatefulBuilder(
+            builder: (context, setDialogState) {
+              final selectedReceipt = receipts[selectedReceiptIndex];
+              final allRows = (selectedReceipt['rows'] as List? ?? const [])
+                  .whereType<Map>()
+                  .map((row) => Map<String, dynamic>.from(row))
+                  .toList();
+              final normalizedSearch = normalizeDigits(
+                searchController.text.trim().toLowerCase(),
+              );
+              final visibleRows = <Map<String, dynamic>>[];
+              for (final row in allRows) {
+                final searchable = normalizeDigits(jsonEncode(row).toLowerCase());
+                if (normalizedSearch.isEmpty ||
+                    searchable.contains(normalizedSearch)) {
+                  visibleRows.add(row);
+                }
+              }
+              final itemRows = [
+                for (var index = 0; index < visibleRows.length; index++)
+                  [
+                    '${index + 1}',
+                    [
+                      visibleRows[index]['name']?.toString() ?? '—',
+                      if ((visibleRows[index]['code']?.toString().trim() ??
+                              '')
+                          .isNotEmpty)
+                        'کد: ${visibleRows[index]['code']}',
+                    ].join('\n'),
+                    [
+                      'مقدار: ${visibleRows[index]['quantity'] ?? '—'}',
+                      'واحد: ${visibleRows[index]['unit'] ?? '—'}',
+                      if ((visibleRows[index]['unit_code']
+                                  ?.toString()
+                                  .trim() ??
+                              '')
+                          .isNotEmpty)
+                        'کد واحد: ${visibleRows[index]['unit_code']}',
+                    ].join('\n'),
+                    [
+                      'نرخ واحد: ${_amountFormat.format(_detailAmount(visibleRows[index]['unit_rate']))}',
+                      'مبلغ پایه: ${_amountFormat.format(_purchaseDetailBase(visibleRows[index]))}',
+                      'مالیات: ${_amountFormat.format(_detailAmount(visibleRows[index]['vat_amount']))}',
+                      'عوارض: ${_amountFormat.format(_detailAmount(visibleRows[index]['charges_amount']))}',
+                      'تخفیف: ${_amountFormat.format(_detailAmount(visibleRows[index]['discount_amount']))}',
+                    ].join('\n'),
+                    _amountFormat.format(
+                      _purchaseDetailRowTotal(visibleRows[index]),
+                    ),
+                  ],
+              ];
+              final receiptTotal = allRows.fold<double>(
+                0,
+                (sum, row) => sum + _purchaseDetailRowTotal(row),
+              );
+              final receiptList = ListView.builder(
+                itemCount: receipts.length,
+                itemBuilder: (context, index) {
+                  final receipt = receipts[index];
+                  final number = receipt['number']?.toString().trim();
+                  final date = receipt['date']?.toString().trim();
+                  return ListTile(
+                    dense: true,
+                    selected: index == selectedReceiptIndex,
+                    title: Text(
+                      'قبض ${index + 1} | ${number?.isNotEmpty == true ? number : 'بدون شماره'}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      date?.isNotEmpty == true ? 'تاریخ: $date' : 'بدون تاریخ',
+                    ),
+                    onTap: () => setDialogState(() {
+                      selectedReceiptIndex = index;
+                      searchController.clear();
+                    }),
+                  );
+                },
+              );
+              final receiptDetails = Column(
+                children: [
+                  Text(
+                    'شماره قبض: ${selectedReceipt['number']?.toString().trim().isNotEmpty == true ? selectedReceipt['number'] : '—'}'
+                    ' | تاریخ: ${selectedReceipt['date']?.toString().trim().isNotEmpty == true ? selectedReceipt['date'] : '—'}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: searchController,
+                    textAlign: TextAlign.right,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.search),
+                      labelText: 'جستجو در اقلام قبض',
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  _workItemDetailTable(
+                    context,
+                    rows: [tableHeaders],
+                    columnWidths: columnWidths,
+                    headerOnly: true,
+                  ),
+                  Expanded(
+                    child: visibleRows.isEmpty
+                        ? const Center(
+                            child: Text('قلمی با عبارت جستجو‌شده پیدا نشد.'),
+                          )
+                        : SingleChildScrollView(
+                            child: _workItemDetailTable(
+                              context,
+                              rows: [tableHeaders, ...itemRows],
+                              columnWidths: columnWidths,
+                              highlightedRows: normalizedSearch.isEmpty
+                                  ? const {}
+                                  : {
+                                      for (var index = 0;
+                                          index < itemRows.length;
+                                          index++)
+                                        index,
+                                    },
+                            ),
+                          ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'جمع کل قبض: ${_amountFormat.format(receiptTotal)} ریال',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+
+              return AlertDialog(
+                title: Text('جزئیات خرید: ${item['title']}'),
+                content: SizedBox(
+                  width: math.min(screenSize.width * 0.92, 1200.0).toDouble(),
+                  height: math.min(screenSize.height * 0.68, 600.0).toDouble(),
+                  child: Column(
+                    children: [
+                      Card(
+                        margin: EdgeInsets.zero,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Wrap(
+                            spacing: 16,
+                            runSpacing: 4,
+                            children: [
+                              Text('ذینفع: ${item['person_name'] ?? '—'}'),
+                              Text('واحد: ${item['operating_unit'] ?? '—'}'),
+                              Text(
+                                'کل: ${_amountFormat.format(total)} ریال',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                'پرداخت‌شده: ${_amountFormat.format(paid)} ریال',
+                              ),
+                              Text(
+                                'مانده: ${_amountFormat.format(remaining)} ریال',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            if (constraints.maxWidth < 620) {
+                              return Column(
+                                children: [
+                                  SizedBox(height: 100, child: receiptList),
+                                  const Divider(height: 8),
+                                  Expanded(child: receiptDetails),
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                SizedBox(width: 230, child: receiptList),
+                                const VerticalDivider(width: 12),
+                                Expanded(child: receiptDetails),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('بستن'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    } finally {
+      searchController.dispose();
+    }
   }
 
   Future<void> _deleteWorkItem(Map<String, dynamic> workItem) async {
@@ -2198,7 +2448,10 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                             horizontal: 12,
                                             vertical: 6,
                                           ),
-                                      onTap: () => _showWorkItemDetails(item),
+                                      onTap: () => _showWorkItemDetails(
+                                        item,
+                                        searchQuery: query,
+                                      ),
                                       leading: Icon(
                                         remaining <= 0
                                             ? Icons.check_circle
