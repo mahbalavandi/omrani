@@ -49,6 +49,7 @@ class SearchableDropdownFormField<T> extends StatefulWidget {
   final String? Function(T?)? validator;
   final bool isExpanded;
   final bool alternatingItemColors;
+  final bool cascadeFilters;
 
   const SearchableDropdownFormField({
     super.key,
@@ -60,6 +61,7 @@ class SearchableDropdownFormField<T> extends StatefulWidget {
     this.validator,
     this.isExpanded = true,
     this.alternatingItemColors = false,
+    this.cascadeFilters = false,
   });
 
   @override
@@ -83,6 +85,34 @@ class _SearchableDropdownFormFieldState<T>
       if (option.value == widget.value) return option.title;
     }
     return '';
+  }
+
+  List<SearchableDropdownFilterOption> _availableFilterOptions({
+    required int filterIndex,
+    required Map<String, String> selectedFilters,
+  }) {
+    final filter = widget.filters[filterIndex];
+    if (!widget.cascadeFilters) return filter.options;
+
+    final availableValues = widget.options
+        .where((option) {
+          for (var index = 0; index < filterIndex; index++) {
+            final parent = widget.filters[index];
+            final selected = selectedFilters[parent.key];
+            if (selected != null &&
+                option.filterValues[parent.key] != selected) {
+              return false;
+            }
+          }
+          return true;
+        })
+        .map((option) => option.filterValues[filter.key])
+        .whereType<String>()
+        .toSet();
+
+    return filter.options
+        .where((option) => availableValues.contains(option.value))
+        .toList();
   }
 
   Future<void> _openPicker(FormFieldState<T> field) async {
@@ -154,19 +184,33 @@ class _SearchableDropdownFormFieldState<T>
                             spacing: 12,
                             runSpacing: 10,
                             children: [
-                              for (final filter in widget.filters)
+                              for (final entry in
+                                  widget.filters.asMap().entries)
                                 SizedBox(
                                   width: filterWidth,
                                   child: _buildFilterSelector(
                                     context,
-                                    filter: filter,
-                                    value: selectedFilters[filter.key],
+                                    filter: entry.value,
+                                    options: _availableFilterOptions(
+                                      filterIndex: entry.key,
+                                      selectedFilters: selectedFilters,
+                                    ),
+                                    value: selectedFilters[
+                                      entry.value.key
+                                    ],
                                     onChanged: (value) {
                                       setDialogState(() {
+                                        if (widget.cascadeFilters) {
+                                          for (final child in widget.filters
+                                              .skip(entry.key + 1)) {
+                                            selectedFilters.remove(child.key);
+                                          }
+                                        }
+                                        final key = entry.value.key;
                                         if (value == null) {
-                                          selectedFilters.remove(filter.key);
+                                          selectedFilters.remove(key);
                                         } else {
-                                          selectedFilters[filter.key] = value;
+                                          selectedFilters[key] = value;
                                         }
                                       });
                                     },
@@ -232,6 +276,7 @@ class _SearchableDropdownFormFieldState<T>
   Widget _buildFilterSelector(
     BuildContext context, {
     required SearchableDropdownFilter filter,
+    required List<SearchableDropdownFilterOption> options,
     required String? value,
     required ValueChanged<String?> onChanged,
   }) {
@@ -291,7 +336,7 @@ class _SearchableDropdownFormFieldState<T>
                               onTap: () =>
                                   Navigator.pop(filterContext, ''),
                             ),
-                            for (final option in filter.options)
+                            for (final option in options)
                               _buildFilterOptionTile(
                                 filterContext,
                                 title: option.title,

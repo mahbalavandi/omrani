@@ -1449,6 +1449,7 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
               labelText: 'محل اعتبار (پروژه/منبع/فصل/نوع پرداخت)',
               value: selectedBalance.isEmpty ? null : selectedBalance.first,
               filters: _budgetPickerFilters(),
+              cascadeFilters: true,
               alternatingItemColors: true,
               options: _budgetPickerBalances.map((balance) {
                 final compact = MediaQuery.sizeOf(context).width < 600;
