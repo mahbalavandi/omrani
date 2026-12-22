@@ -3,6 +3,123 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
 
 void main() {
+  testWidgets('cascades filter choices and clears downstream selections', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SearchableDropdownFormField<String>(
+            labelText: 'محل اعتبار',
+            value: null,
+            cascadeFilters: true,
+            options: const [
+              SearchableDropdownOption(
+                value: 'one-a',
+                title: 'پروژه یک، منبع الف',
+                filterValues: {
+                  'design': 'one',
+                  'project': 'one-a',
+                  'resource': 'resource-a',
+                },
+              ),
+              SearchableDropdownOption(
+                value: 'two-b',
+                title: 'پروژه دو، منبع ب',
+                filterValues: {
+                  'design': 'two',
+                  'project': 'two-b',
+                  'resource': 'resource-b',
+                },
+              ),
+            ],
+            filters: const [
+              SearchableDropdownFilter(
+                key: 'design',
+                label: 'طرح',
+                allLabel: 'همه طرح‌ها',
+                options: [
+                  SearchableDropdownFilterOption(
+                    value: 'one',
+                    title: 'طرح یک',
+                  ),
+                  SearchableDropdownFilterOption(
+                    value: 'two',
+                    title: 'طرح دو',
+                  ),
+                ],
+              ),
+              SearchableDropdownFilter(
+                key: 'project',
+                label: 'پروژه',
+                allLabel: 'همه پروژه‌ها',
+                options: [
+                  SearchableDropdownFilterOption(
+                    value: 'one-a',
+                    title: 'پروژه الف',
+                  ),
+                  SearchableDropdownFilterOption(
+                    value: 'two-b',
+                    title: 'پروژه ب',
+                  ),
+                ],
+              ),
+              SearchableDropdownFilter(
+                key: 'resource',
+                label: 'منبع',
+                allLabel: 'همه منابع',
+                options: [
+                  SearchableDropdownFilterOption(
+                    value: 'resource-a',
+                    title: 'منبع الف',
+                  ),
+                  SearchableDropdownFilterOption(
+                    value: 'resource-b',
+                    title: 'منبع ب',
+                  ),
+                ],
+              ),
+            ],
+            onChanged: _ignoreSelection,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(InkWell).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('همه طرح‌ها'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('طرح یک').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('همه پروژه‌ها'));
+    await tester.pumpAndSettle();
+    expect(find.text('پروژه الف').last, findsOneWidget);
+    expect(find.text('پروژه ب'), findsNothing);
+    await tester.tap(find.text('پروژه الف').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('همه منابع'));
+    await tester.pumpAndSettle();
+    expect(find.text('منبع الف').last, findsOneWidget);
+    expect(find.text('منبع ب'), findsNothing);
+    await tester.tap(find.text('منبع الف').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('طرح یک'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('طرح دو').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('همه پروژه‌ها'), findsOneWidget);
+    expect(find.text('همه منابع'), findsOneWidget);
+    await tester.tap(find.text('همه پروژه‌ها'));
+    await tester.pumpAndSettle();
+    expect(find.text('پروژه ب').last, findsOneWidget);
+    expect(find.text('پروژه الف'), findsNothing);
+  });
+
   testWidgets(
     'filters options and alternates their list colors',
     (tester) async {
