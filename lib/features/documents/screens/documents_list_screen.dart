@@ -503,12 +503,14 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
     bool isHeader = false,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
-    final values = isHeader
+    final List<List<String>> values = isHeader
         ? const [
-            'خدمات/خرید',
-            'طرح / پروژه / منبع / فصل / روش پرداخت',
-            'مبلغ (ریال)',
-            'شرح ردیف',
+            [
+              'خدمات/خرید',
+              'طرح / پروژه / منبع / فصل / روش پرداخت',
+              'مبلغ (ریال)',
+              'شرح ردیف',
+            ],
           ]
         : rows.map((item) {
             return [
