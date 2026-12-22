@@ -380,9 +380,9 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
           .map((receipt) {
             final receiptRows = receipt['rows'] as List? ?? const [];
             final hasMatchingRow = receiptRows.whereType<Map>().any(
-              (row) => normalizeDigits(
-                jsonEncode(row).toLowerCase(),
-              ).contains(normalizedQuery),
+              (row) =>
+                  normalizeDigits(jsonEncode(row).toLowerCase())
+                      .contains(normalizedQuery),
             );
             return {
               'receipt': receipt,
@@ -1635,9 +1635,8 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                     softWrap: true,
                     textAlign: TextAlign.right,
                     style: headerOnly
-                        ? Theme.of(context).textTheme.labelSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          )
+                        ? Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(fontWeight: FontWeight.bold)
                         : Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
@@ -1729,10 +1728,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
     }
 
     final screenSize = MediaQuery.sizeOf(context);
-    final table = [
-      headers,
-      ...tableRows,
-    ];
+    final table = [headers, ...tableRows];
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => Directionality(
@@ -1765,9 +1761,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         Text('پرداخت‌شده: ${_amountFormat.format(paid)} ریال'),
-                        Text(
-                          'مانده: ${_amountFormat.format(remaining)} ریال',
-                        ),
+                        Text('مانده: ${_amountFormat.format(remaining)} ریال'),
                       ],
                     ),
                   ),
@@ -1818,9 +1812,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                       alignment: AlignmentDirectional.centerStart,
                       child: Text(
                         'جمع کل جزئیات: ${_amountFormat.format(detailsTotal)} ریال',
-                        style: Theme.of(dialogContext)
-                            .textTheme
-                            .titleSmall
+                        style: Theme.of(dialogContext).textTheme.titleSmall
                             ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                     ),
@@ -1828,6 +1820,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                 ],
               ],
             ),
+          ),
         ),
       ),
     );
@@ -2235,11 +2228,13 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                 style: filterStyle,
                                 textAlign: TextAlign.right,
                                 decoration: fieldDecoration.copyWith(
-                                  labelText:
-                                      'جستجو در عنوان، جزئیات و واحد بهره‌بردار',
-                                  labelStyle: TextStyle(color: colors.onSurface),
-                                  floatingLabelStyle:
-                                      TextStyle(color: colors.primary),
+                                  labelText: 'جستجو در عنوان، جزئیات و واحد بهره‌بردار',
+                                  labelStyle: TextStyle(
+                                    color: colors.onSurface,
+                                  ),
+                                  floatingLabelStyle: TextStyle(
+                                    color: colors.primary,
+                                  ),
                                   prefixIcon: const Icon(Icons.search),
                                 ),
                               ),
@@ -2253,9 +2248,12 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                 iconEnabledColor: colors.onSurface,
                                 decoration: fieldDecoration.copyWith(
                                   labelText: 'فیلتر سال مالی',
-                                  labelStyle: TextStyle(color: colors.onSurface),
-                                  floatingLabelStyle:
-                                      TextStyle(color: colors.primary),
+                                  labelStyle: TextStyle(
+                                    color: colors.onSurface,
+                                  ),
+                                  floatingLabelStyle: TextStyle(
+                                    color: colors.primary,
+                                  ),
                                 ),
                                 items: [
                                   DropdownMenuItem<int?>(
@@ -2270,8 +2268,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                   for (final year in _fiscalYears)
                                     DropdownMenuItem<int?>(
                                       value: year['id'] as int,
-                                      alignment:
-                                          AlignmentDirectional.centerEnd,
+                                      alignment: AlignmentDirectional.centerEnd,
                                       child: Text(
                                         year['title'].toString(),
                                         textAlign: TextAlign.right,
@@ -2279,9 +2276,8 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                       ),
                                     ),
                                 ],
-                                onChanged: (value) => setState(
-                                  () => _filterFiscalYearId = value,
-                                ),
+                                onChanged: (value) =>
+                                    setState(() => _filterFiscalYearId = value),
                               ),
                             ),
                             SizedBox(
@@ -2293,9 +2289,12 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                 iconEnabledColor: colors.onSurface,
                                 decoration: fieldDecoration.copyWith(
                                   labelText: 'فیلتر نوع خدمات/خرید',
-                                  labelStyle: TextStyle(color: colors.onSurface),
-                                  floatingLabelStyle:
-                                      TextStyle(color: colors.primary),
+                                  labelStyle: TextStyle(
+                                    color: colors.onSurface,
+                                  ),
+                                  floatingLabelStyle: TextStyle(
+                                    color: colors.primary,
+                                  ),
                                 ),
                                 items: [
                                   DropdownMenuItem<WorkItemKind?>(
@@ -2339,9 +2338,12 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                 iconEnabledColor: colors.onSurface,
                                 decoration: fieldDecoration.copyWith(
                                   labelText: 'فیلتر واحد بهره‌بردار',
-                                  labelStyle: TextStyle(color: colors.onSurface),
-                                  floatingLabelStyle:
-                                      TextStyle(color: colors.primary),
+                                  labelStyle: TextStyle(
+                                    color: colors.onSurface,
+                                  ),
+                                  floatingLabelStyle: TextStyle(
+                                    color: colors.primary,
+                                  ),
                                 ),
                                 items: [
                                   DropdownMenuItem<int?>(
@@ -2356,8 +2358,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                   for (final signer in _unitSigners)
                                     DropdownMenuItem<int?>(
                                       value: signer['id'] as int,
-                                      alignment:
-                                          AlignmentDirectional.centerEnd,
+                                      alignment: AlignmentDirectional.centerEnd,
                                       child: Text(
                                         '${signer['unit']} - ${signer['full_name']}',
                                         textAlign: TextAlign.right,
@@ -2366,9 +2367,8 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                       ),
                                     ),
                                 ],
-                                onChanged: (value) => setState(
-                                  () => _filterUnitSignerId = value,
-                                ),
+                                onChanged: (value) =>
+                                    setState(() => _filterUnitSignerId = value),
                               ),
                             ),
                           ],
@@ -2484,10 +2484,9 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                         children: [
                                           IconButton(
                                             tooltip: 'ویرایش',
-                                            onPressed: () =>
-                                                _showCreateDialog(
-                                                  existing: item,
-                                                ),
+                                            onPressed: () => _showCreateDialog(
+                                              existing: item,
+                                            ),
                                             icon: const Icon(
                                               Icons.edit,
                                               color: Colors.blue,
@@ -2508,27 +2507,27 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                     ),
                                     if (matchingReceipts.isNotEmpty)
                                       Padding(
-                                        padding: const EdgeInsetsDirectional
-                                            .only(
-                                          start: 72,
-                                          end: 12,
-                                          bottom: 10,
-                                        ),
+                                        padding:
+                                            const EdgeInsetsDirectional.only(
+                                              start: 72,
+                                              end: 12,
+                                              bottom: 10,
+                                            ),
                                         child: Wrap(
                                           spacing: 8,
                                           runSpacing: 4,
                                           children: [
-                                            for (var receiptIndex = 0;
-                                                receiptIndex <
-                                                    matchingReceipts.length;
-                                                receiptIndex++)
+                                            for (
+                                              var receiptIndex = 0;
+                                              receiptIndex <
+                                                  matchingReceipts.length;
+                                              receiptIndex++
+                                            )
                                               OutlinedButton.icon(
                                                 onPressed: () =>
                                                     showPurchaseReceiptSummaryDialog(
                                                       context,
-                                                      matchingReceipts[
-                                                              receiptIndex]
-                                                          ['receipt']
+                                                      matchingReceipts[receiptIndex]['receipt']
                                                           as Map<
                                                             String,
                                                             dynamic
@@ -2536,9 +2535,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                                       title:
                                                           'خلاصه قبض انبار ${matchingReceipts[receiptIndex]['receipt']['number']}',
                                                       searchQuery:
-                                                          matchingReceipts[
-                                                                  receiptIndex]
-                                                              ['search_query']
+                                                          matchingReceipts[receiptIndex]['search_query']
                                                               ?.toString() ??
                                                           '',
                                                     ),
