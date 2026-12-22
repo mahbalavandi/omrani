@@ -37,12 +37,15 @@ class AlternatingBorderCard extends StatelessWidget {
       color: color,
       margin: margin,
       clipBehavior: Clip.antiAlias,
-      child: Row(
-        textDirection: TextDirection.rtl,
-        children: [
-          SizedBox(width: 4, child: ColoredBox(color: borderColor)),
-          Expanded(child: child),
-        ],
+      child: IntrinsicHeight(
+        child: Row(
+          textDirection: TextDirection.ltr,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: child),
+            SizedBox(width: 4, child: ColoredBox(color: borderColor)),
+          ],
+        ),
       ),
     );
   }
