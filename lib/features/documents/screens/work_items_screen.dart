@@ -1675,100 +1675,151 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
             : Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'جستجو در عنوان، جزئیات و واحد بهره‌بردار',
-                        prefixIcon: Icon(Icons.search),
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<int?>(
-                            initialValue: _filterFiscalYearId,
-                            decoration: const InputDecoration(
-                              labelText: 'فیلتر سال مالی',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            items: [
-                              const DropdownMenuItem<int?>(
-                                value: null,
-                                child: Text('همه سال‌های مالی'),
-                              ),
-                              for (final year in _fiscalYears)
-                                DropdownMenuItem<int?>(
-                                  value: year['id'] as int,
-                                  child: Text(year['title'].toString()),
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        double fieldWidth(double preferred) =>
+                            preferred < constraints.maxWidth
+                            ? preferred
+                            : constraints.maxWidth;
+                        const fieldDecoration = InputDecoration(
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                        );
+                        const filterStyle = TextStyle(fontSize: 13);
+                        return Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            SizedBox(
+                              width: fieldWidth(320),
+                              child: TextField(
+                                controller: _searchController,
+                                onChanged: (_) => setState(() {}),
+                                style: filterStyle,
+                                textAlign: TextAlign.right,
+                                decoration: fieldDecoration.copyWith(
+                                  labelText:
+                                      'جستجو در عنوان، جزئیات و واحد بهره‌بردار',
+                                  prefixIcon: const Icon(Icons.search),
                                 ),
-                            ],
-                            onChanged: (value) =>
-                                setState(() => _filterFiscalYearId = value),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: DropdownButtonFormField<WorkItemKind?>(
-                            initialValue: _filterKind,
-                            decoration: const InputDecoration(
-                              labelText: 'فیلتر نوع',
-                              border: OutlineInputBorder(),
-                              isDense: true,
+                              ),
                             ),
-                            items: const [
-                              DropdownMenuItem<WorkItemKind?>(
-                                value: null,
-                                child: Text('خدمات و خرید'),
+                            SizedBox(
+                              width: fieldWidth(170),
+                              child: DropdownButtonFormField<int?>(
+                                initialValue: _filterFiscalYearId,
+                                isExpanded: true,
+                                style: filterStyle,
+                                decoration: fieldDecoration.copyWith(
+                                  labelText: 'فیلتر سال مالی',
+                                ),
+                                items: [
+                                  const DropdownMenuItem<int?>(
+                                    value: null,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'همه سال‌های مالی',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                  for (final year in _fiscalYears)
+                                    DropdownMenuItem<int?>(
+                                      value: year['id'] as int,
+                                      alignment:
+                                          AlignmentDirectional.centerEnd,
+                                      child: Text(
+                                        year['title'].toString(),
+                                        textAlign: TextAlign.right,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (value) => setState(
+                                  () => _filterFiscalYearId = value,
+                                ),
                               ),
-                              DropdownMenuItem<WorkItemKind?>(
-                                value: WorkItemKind.service,
-                                child: Text('خدمات'),
-                              ),
-                              DropdownMenuItem<WorkItemKind?>(
-                                value: WorkItemKind.purchase,
-                                child: Text('خرید'),
-                              ),
-                            ],
-                            onChanged: (value) =>
-                                setState(() => _filterKind = value),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                    child: DropdownButtonFormField<int?>(
-                      initialValue: _filterUnitSignerId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'فیلتر واحد بهره‌بردار',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      items: [
-                        const DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text('همه واحدها'),
-                        ),
-                        for (final signer in _unitSigners)
-                          DropdownMenuItem<int?>(
-                            value: signer['id'] as int,
-                            child: Text(
-                              '${signer['unit']} - ${signer['full_name']}',
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                      ],
-                      onChanged: (value) =>
-                          setState(() => _filterUnitSignerId = value),
+                            SizedBox(
+                              width: fieldWidth(155),
+                              child: DropdownButtonFormField<WorkItemKind?>(
+                                initialValue: _filterKind,
+                                isExpanded: true,
+                                style: filterStyle,
+                                decoration: fieldDecoration.copyWith(
+                                  labelText: 'فیلتر نوع',
+                                ),
+                                items: const [
+                                  DropdownMenuItem<WorkItemKind?>(
+                                    value: null,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'خدمات و خرید',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                  DropdownMenuItem<WorkItemKind?>(
+                                    value: WorkItemKind.service,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'خدمات',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                  DropdownMenuItem<WorkItemKind?>(
+                                    value: WorkItemKind.purchase,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'خرید',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                ],
+                                onChanged: (value) =>
+                                    setState(() => _filterKind = value),
+                              ),
+                            ),
+                            SizedBox(
+                              width: fieldWidth(250),
+                              child: DropdownButtonFormField<int?>(
+                                initialValue: _filterUnitSignerId,
+                                isExpanded: true,
+                                style: filterStyle,
+                                decoration: fieldDecoration.copyWith(
+                                  labelText: 'فیلتر واحد بهره‌بردار',
+                                ),
+                                items: [
+                                  const DropdownMenuItem<int?>(
+                                    value: null,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'همه واحدها',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                  for (final signer in _unitSigners)
+                                    DropdownMenuItem<int?>(
+                                      value: signer['id'] as int,
+                                      alignment:
+                                          AlignmentDirectional.centerEnd,
+                                      child: Text(
+                                        '${signer['unit']} - ${signer['full_name']}',
+                                        textAlign: TextAlign.right,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (value) => setState(
+                                  () => _filterUnitSignerId = value,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   Padding(
@@ -1817,14 +1868,20 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                     item['details_json']?.toString(),
                                     query,
                                   );
-                              return Card(
-                                color: index.isEven
-                                    ? Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerLow
-                                    : Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerHighest,
+                              final rowColor = index.isEven
+                                  ? Theme.of(context)
+                                        .colorScheme
+                                        .surfaceContainerLow
+                                  : Theme.of(context)
+                                        .colorScheme
+                                        .surfaceContainerHighest;
+                              return AlternatingBorderCard(
+                                color: rowColor,
+                                borderColor: alternatingBorderColor(
+                                  context,
+                                  index,
+                                  backgroundColor: rowColor,
+                                ),
                                 child: ListTile(
                                   contentPadding: const EdgeInsets.all(16),
                                   leading: Icon(
@@ -1941,23 +1998,27 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                       ],
                                     ),
                                   ),
-                                  trailing: PopupMenuButton<String>(
-                                    onSelected: (action) {
-                                      if (action == 'edit') {
-                                        _showCreateDialog(existing: item);
-                                      } else if (action == 'delete') {
-                                        _deleteWorkItem(item);
-                                      }
-                                    },
-                                    itemBuilder: (context) => [
-                                      const PopupMenuItem(
-                                        value: 'edit',
-                                        child: Text('ویرایش'),
+                                  trailing: Wrap(
+                                    spacing: 2,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'ویرایش',
+                                        onPressed: () =>
+                                            _showCreateDialog(existing: item),
+                                        icon: const Icon(
+                                          Icons.edit,
+                                          color: Colors.blue,
+                                        ),
                                       ),
                                       if (paid == 0)
-                                        const PopupMenuItem(
-                                          value: 'delete',
-                                          child: Text('حذف'),
+                                        IconButton(
+                                          tooltip: 'حذف',
+                                          onPressed: () =>
+                                              _deleteWorkItem(item),
+                                          icon: const Icon(
+                                            Icons.delete,
+                                            color: Colors.red,
+                                          ),
                                         ),
                                     ],
                                   ),
