@@ -19,6 +19,7 @@ class WorkItemsScreen extends StatefulWidget {
 
 class _PurchaseRowDraft {
   final TextEditingController name;
+  final FocusNode nameFocusNode = FocusNode();
   final TextEditingController code;
   final TextEditingController quantity;
   final TextEditingController unit;
@@ -44,6 +45,7 @@ class _PurchaseRowDraft {
 
   void dispose() {
     name.dispose();
+    nameFocusNode.dispose();
     code.dispose();
     quantity.dispose();
     unit.dispose();
@@ -86,6 +88,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
   int? _filterFiscalYearId;
   int? _filterUnitSignerId;
   WorkItemKind? _filterKind;
+  int? _filterPersonId;
   bool _isLoading = true;
   bool _showSettled = false;
   bool _autoVatForServices = false;
@@ -449,6 +452,9 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
     final descriptionController = TextEditingController(
       text: existing?['description']?.toString() ?? '',
     );
+    final dialogWidth = math
+        .min(MediaQuery.sizeOf(context).width * 0.94, 1100.0)
+        .toDouble();
     final detailRows = <Map<String, TextEditingController>>[];
     final receipts = <_PurchaseReceiptDraft>[];
     var kind = WorkItemKind.service;
@@ -499,7 +505,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
               isEdit ? 'ویرایش خدمات یا خرید' : 'تعریف خدمات یا خرید',
             ),
             content: SizedBox(
-              width: 620,
+              width: dialogWidth,
               child: Form(
                 key: formKey,
                 child: SingleChildScrollView(
@@ -1132,6 +1138,13 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
   ) {
     final receipt = receipts[receiptIndex];
     final total = _amountFormat.format(_purchaseReceiptTotal(receipt));
+    void toggleReceipt() => setDialogState(() {
+      final shouldExpand = !receipt.isExpanded;
+      for (final otherReceipt in receipts) {
+        otherReceipt.isExpanded = false;
+      }
+      receipt.isExpanded = shouldExpand;
+    });
     String? requiredValue(String? value) =>
         value == null || value.trim().isEmpty ? 'الزامی' : null;
 
@@ -1148,9 +1161,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
               children: [
                 Expanded(
                   child: InkWell(
-                    onTap: () => setDialogState(
-                      () => receipt.isExpanded = !receipt.isExpanded,
-                    ),
+                    onTap: toggleReceipt,
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1178,9 +1189,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                 ),
                 IconButton(
                   tooltip: receipt.isExpanded ? 'جمع‌کردن قبض' : 'بازکردن قبض',
-                  onPressed: () => setDialogState(
-                    () => receipt.isExpanded = !receipt.isExpanded,
-                  ),
+                  onPressed: toggleReceipt,
                   icon: Icon(
                     receipt.isExpanded ? Icons.expand_less : Icons.expand_more,
                   ),
@@ -1292,8 +1301,15 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                               for (final row in receipt.rows) {
                                 row.isEditing = false;
                               }
-                              receipt.rows.add(_newPurchaseRow(data));
+                              final pastedRow = _newPurchaseRow(data)
+                                ..isEditing = true;
+                              receipt.rows.add(pastedRow);
                               _completePaste('purchase-row');
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (pastedRow.nameFocusNode.canRequestFocus) {
+                                  pastedRow.nameFocusNode.requestFocus();
+                                }
+                              });
                             })
                           : null,
                       icon: const Icon(Icons.content_paste),
@@ -1336,6 +1352,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
       String? Function(String?)? validator,
       bool numeric = false,
       bool decimal = false,
+      FocusNode? focusNode,
       void Function(String)? onChanged,
     }) {
       return TextFormField(
@@ -1343,6 +1360,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
         keyboardType: numeric
             ? TextInputType.numberWithOptions(decimal: decimal)
             : TextInputType.text,
+        focusNode: focusNode,
         inputFormatters: numeric && !decimal
             ? const [ThousandsSeparatorInputFormatter()]
             : null,
@@ -1467,6 +1485,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                       row.name,
                       'نام و مشخصات جنس',
                       validator: requiredValue,
+                      focusNode: row.nameFocusNode,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -2153,10 +2172,12 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
       final kind = _workItemKind(item['details_json']?.toString());
       final searchable =
           '${item['title']} ${item['description']} ${item['details_json'] ?? ''} '
-          '${item['operating_unit'] ?? ''} ${item['unit_manager_name'] ?? ''}';
+          '${item['person_name'] ?? ''} ${item['operating_unit'] ?? ''} '
+          '${item['unit_manager_name'] ?? ''}';
       return matchesStatus &&
           (_filterFiscalYearId == null ||
               item['fiscal_year_id'] == _filterFiscalYearId) &&
+          (_filterPersonId == null || item['person_id'] == _filterPersonId) &&
           (_filterUnitSignerId == null ||
               item['unit_signer_id'] == _filterUnitSignerId) &&
           (_filterKind == null || kind == _filterKind) &&
@@ -2228,7 +2249,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                 style: filterStyle,
                                 textAlign: TextAlign.right,
                                 decoration: fieldDecoration.copyWith(
-                                  labelText: 'جستجو در عنوان، جزئیات و واحد بهره‌بردار',
+                                  labelText: 'جستجو در عنوان، ذینفع، جزئیات و واحد',
                                   labelStyle: TextStyle(
                                     color: colors.onSurface,
                                   ),
@@ -2369,6 +2390,32 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                 ],
                                 onChanged: (value) =>
                                     setState(() => _filterUnitSignerId = value),
+                              ),
+                            ),
+                            SizedBox(
+                              width: fieldWidth(230),
+                              child: SearchableDropdownFormField<int>(
+                                labelText: 'فیلتر ذینفع',
+                                value: _filterPersonId ?? 0,
+                                options: [
+                                  const SearchableDropdownOption<int>(
+                                    value: 0,
+                                    title: 'همه ذینفعان',
+                                  ),
+                                  for (final person in _persons)
+                                    SearchableDropdownOption<int>(
+                                      value: person['id'] as int,
+                                      title: person['full_name'].toString(),
+                                      subtitle:
+                                          person['national_id']?.toString(),
+                                    ),
+                                ],
+                                alternatingItemColors: true,
+                                onChanged: (value) => setState(
+                                  () => _filterPersonId = value == 0
+                                      ? null
+                                      : value,
+                                ),
                               ),
                             ),
                           ],
