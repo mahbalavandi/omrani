@@ -152,12 +152,40 @@ class DefinitionFilterBar extends StatelessWidget {
                 items: [
                   const DropdownMenuItem<int?>(
                     value: null,
-                    child: Text('همه سال‌های مالی'),
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      'همه سال‌های مالی',
+                      textAlign: TextAlign.right,
+                      softWrap: true,
+                    ),
                   ),
                   ...fiscalYears.map(
                     (item) => DropdownMenuItem<int?>(
+                      alignment: AlignmentDirectional.centerEnd,
                       value: item['id'] as int,
-                      child: Text('سال ${item['title']}'),
+                      child: Text(
+                        'سال ${item['title']}',
+                        textAlign: TextAlign.right,
+                        softWrap: true,
+                      ),
+                    ),
+                  ),
+                ],
+                selectedItemBuilder: (context) => [
+                  const Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      'همه سال‌های مالی',
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                  ...fiscalYears.map(
+                    (item) => Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        'سال ${item['title']}',
+                        textAlign: TextAlign.right,
+                      ),
                     ),
                   ),
                 ],
@@ -168,7 +196,11 @@ class DefinitionFilterBar extends StatelessWidget {
               SizedBox(
                 width: 240,
                 child: DropdownButtonFormField<int?>(
-                  key: ValueKey(selectedDesignId),
+                  key: ValueKey((
+                    'design-filter',
+                    selectedFiscalYearId,
+                    selectedDesignId,
+                  )),
                   value: selectedDesignId,
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -179,14 +211,37 @@ class DefinitionFilterBar extends StatelessWidget {
                   items: [
                     const DropdownMenuItem<int?>(
                       value: null,
-                      child: Text('همه طرح‌ها'),
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        'همه طرح‌ها',
+                        textAlign: TextAlign.right,
+                        softWrap: true,
+                      ),
                     ),
                     ...filteredDesigns.map(
                       (item) => DropdownMenuItem<int?>(
+                        alignment: AlignmentDirectional.centerEnd,
                         value: item['id'] as int,
                         child: Text(
                           '${item['title']} (${item['fiscal_year_title']})',
-                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          softWrap: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                  selectedItemBuilder: (context) => [
+                    const Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text('همه طرح‌ها', textAlign: TextAlign.right),
+                    ),
+                    ...filteredDesigns.map(
+                      (item) => Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Text(
+                          '${item['short_title']?.toString().isNotEmpty == true ? item['short_title'] : item['title']} (${item['fiscal_year_title']})',
+                          textAlign: TextAlign.right,
+                          softWrap: true,
                         ),
                       ),
                     ),
@@ -198,7 +253,11 @@ class DefinitionFilterBar extends StatelessWidget {
               SizedBox(
                 width: 260,
                 child: DropdownButtonFormField<int?>(
-                  key: ValueKey(selectedProjectId),
+                  key: ValueKey((
+                    'project-filter',
+                    selectedDesignId,
+                    selectedProjectId,
+                  )),
                   value: selectedProjectId,
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -209,14 +268,37 @@ class DefinitionFilterBar extends StatelessWidget {
                   items: [
                     const DropdownMenuItem<int?>(
                       value: null,
-                      child: Text('همه پروژه‌ها'),
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        'همه پروژه‌ها',
+                        textAlign: TextAlign.right,
+                        softWrap: true,
+                      ),
                     ),
                     ...filteredProjects.map(
                       (item) => DropdownMenuItem<int?>(
+                        alignment: AlignmentDirectional.centerEnd,
                         value: item['id'] as int,
                         child: Text(
                           '${item['title']} (${item['design_title']})',
-                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          softWrap: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                  selectedItemBuilder: (context) => [
+                    const Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text('همه پروژه‌ها', textAlign: TextAlign.right),
+                    ),
+                    ...filteredProjects.map(
+                      (item) => Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: Text(
+                          '${item['short_title']?.toString().isNotEmpty == true ? item['short_title'] : item['title']} (${item['design_title']})',
+                          textAlign: TextAlign.right,
+                          softWrap: true,
                         ),
                       ),
                     ),

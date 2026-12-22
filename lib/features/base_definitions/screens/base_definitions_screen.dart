@@ -906,10 +906,24 @@ class _ProjectTabState extends State<_ProjectTab> {
                     items: widget.designs
                         .map(
                           (d) => DropdownMenuItem<int>(
+                            alignment: AlignmentDirectional.centerEnd,
                             value: d['id'] as int,
                             child: Text(
-                              '${MediaQuery.sizeOf(context).width < 600 && (d['short_title']?.toString().isNotEmpty ?? false) ? d['short_title'] : d['title']} (${d['fiscal_year_title']})',
-                              overflow: TextOverflow.ellipsis,
+                              '${d['title']} (${d['fiscal_year_title']})',
+                              textAlign: TextAlign.right,
+                              softWrap: true,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    selectedItemBuilder: (context) => widget.designs
+                        .map(
+                          (d) => Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Text(
+                              '${d['short_title']?.toString().isNotEmpty == true ? d['short_title'] : d['title']} (${d['fiscal_year_title']})',
+                              textAlign: TextAlign.right,
+                              softWrap: true,
                             ),
                           ),
                         )
@@ -1044,10 +1058,24 @@ class _ProjectTabState extends State<_ProjectTab> {
                   items: widget.designs
                       .map(
                         (d) => DropdownMenuItem<int>(
+                          alignment: AlignmentDirectional.centerEnd,
                           value: d['id'] as int,
                           child: Text(
-                            '${MediaQuery.sizeOf(context).width < 600 && (d['short_title']?.toString().isNotEmpty ?? false) ? d['short_title'] : d['title']} (${d['fiscal_year_title']})',
-                            overflow: TextOverflow.ellipsis,
+                            '${d['title']} (${d['fiscal_year_title']})',
+                            textAlign: TextAlign.right,
+                            softWrap: true,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  selectedItemBuilder: (context) => widget.designs
+                      .map(
+                        (d) => Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Text(
+                            '${d['short_title']?.toString().isNotEmpty == true ? d['short_title'] : d['title']} (${d['fiscal_year_title']})',
+                            textAlign: TextAlign.right,
+                            softWrap: true,
                           ),
                         ),
                       )
