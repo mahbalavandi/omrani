@@ -360,6 +360,28 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
   double _purchaseReceiptTotal(_PurchaseReceiptDraft receipt) => receipt.rows
       .fold<double>(0, (total, row) => total + _purchaseRowTotal(row));
 
+  List<Map<String, dynamic>> _matchingPurchaseReceipts(
+    String? detailsJson,
+    String query,
+  ) {
+    if (query.isEmpty) return const [];
+    try {
+      if (WorkItemDetails.kindFromJson(detailsJson) != WorkItemKind.purchase) {
+        return const [];
+      }
+      return WorkItemDetails.purchaseReceiptsFromJson(detailsJson)
+          .where(
+            (receipt) =>
+                normalizeDigits(jsonEncode(receipt))
+                    .toLowerCase()
+                    .contains(normalizeDigits(query).toLowerCase()),
+          )
+          .toList();
+    } on FormatException {
+      return const [];
+    }
+  }
+
   WorkItemKind _workItemKind(String? detailsJson) {
     try {
       return WorkItemDetails.kindFromJson(detailsJson);
@@ -2079,6 +2101,11 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                   .toDouble();
                               final remaining =
                                   (item['remaining_amount'] as num).toDouble();
+                              final matchingReceipts =
+                                  _matchingPurchaseReceipts(
+                                    item['details_json']?.toString(),
+                                    query,
+                                  );
                               final rowColor = index.isEven
                                   ? Theme.of(context)
                                         .colorScheme
@@ -2093,65 +2120,112 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                   index,
                                   backgroundColor: rowColor,
                                 ),
-                                child: ListTile(
-                                  dense: true,
-                                  minVerticalPadding: 8,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  onTap: () => _showWorkItemDetails(item),
-                                  leading: Icon(
-                                    remaining <= 0
-                                        ? Icons.check_circle
-                                        : Icons.pending_actions,
-                                    color: remaining <= 0
-                                        ? Colors.green
-                                        : Colors.orange,
-                                  ),
-                                  title: Text(
-                                    item['title'].toString(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    '${_workItemKind(item['details_json']?.toString()) == WorkItemKind.purchase ? 'خرید' : 'خدمات'}'
-                                    ' | سال: ${item['fiscal_year_title'] ?? 'نامشخص'}'
-                                    ' | واحد: ${item['operating_unit'] ?? 'تعیین‌نشده'}'
-                                    ' | ذینفع: ${item['person_name']}'
-                                    ' | کل: ${_amountFormat.format(total)}'
-                                    ' | پرداخت: ${_amountFormat.format(paid)}'
-                                    ' | مانده: ${_amountFormat.format(remaining)} ریال',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  trailing: Wrap(
-                                    spacing: 2,
-                                    children: [
-                                      IconButton(
-                                        tooltip: 'ویرایش',
-                                        onPressed: () =>
-                                            _showCreateDialog(existing: item),
-                                        icon: const Icon(
-                                          Icons.edit,
-                                          color: Colors.blue,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    ListTile(
+                                      dense: true,
+                                      minVerticalPadding: 8,
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 6,
+                                          ),
+                                      onTap: () =>
+                                          _showWorkItemDetails(item),
+                                      leading: Icon(
+                                        remaining <= 0
+                                            ? Icons.check_circle
+                                            : Icons.pending_actions,
+                                        color: remaining <= 0
+                                            ? Colors.green
+                                            : Colors.orange,
+                                      ),
+                                      title: Text(
+                                        item['title'].toString(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
                                         ),
                                       ),
-                                      if (paid == 0)
-                                        IconButton(
-                                          tooltip: 'حذف',
-                                          onPressed: () =>
-                                              _deleteWorkItem(item),
-                                          icon: const Icon(
-                                            Icons.delete,
-                                            color: Colors.red,
+                                      subtitle: Text(
+                                        '${_workItemKind(item['details_json']?.toString()) == WorkItemKind.purchase ? 'خرید' : 'خدمات'}'
+                                        ' | سال: ${item['fiscal_year_title'] ?? 'نامشخص'}'
+                                        ' | واحد: ${item['operating_unit'] ?? 'تعیین‌نشده'}'
+                                        ' | ذینفع: ${item['person_name']}'
+                                        ' | کل: ${_amountFormat.format(total)}'
+                                        ' | پرداخت: ${_amountFormat.format(paid)}'
+                                        ' | مانده: ${_amountFormat.format(remaining)} ریال',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      trailing: Wrap(
+                                        spacing: 2,
+                                        children: [
+                                          IconButton(
+                                            tooltip: 'ویرایش',
+                                            onPressed: () =>
+                                                _showCreateDialog(
+                                                  existing: item,
+                                                ),
+                                            icon: const Icon(
+                                              Icons.edit,
+                                              color: Colors.blue,
+                                            ),
                                           ),
+                                          if (paid == 0)
+                                            IconButton(
+                                              tooltip: 'حذف',
+                                              onPressed: () =>
+                                                  _deleteWorkItem(item),
+                                              icon: const Icon(
+                                                Icons.delete,
+                                                color: Colors.red,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (matchingReceipts.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsetsDirectional
+                                            .only(
+                                          start: 72,
+                                          end: 12,
+                                          bottom: 10,
                                         ),
-                                    ],
-                                  ),
+                                        child: Wrap(
+                                          spacing: 8,
+                                          runSpacing: 4,
+                                          children: [
+                                            for (var receiptIndex = 0;
+                                                receiptIndex <
+                                                    matchingReceipts.length;
+                                                receiptIndex++)
+                                              OutlinedButton.icon(
+                                                onPressed: () =>
+                                                    showPurchaseReceiptSummaryDialog(
+                                                      context,
+                                                      matchingReceipts[
+                                                          receiptIndex],
+                                                      title:
+                                                          'خلاصه قبض انبار ${matchingReceipts[receiptIndex]['number']}',
+                                                    ),
+                                                icon: const Icon(
+                                                  Icons.receipt_long,
+                                                  size: 18,
+                                                ),
+                                                label: Text(
+                                                  'قبض ${matchingReceipts[receiptIndex]['number']}'
+                                                  ' (${matchingReceipts[receiptIndex]['date']})',
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               );
                             },
