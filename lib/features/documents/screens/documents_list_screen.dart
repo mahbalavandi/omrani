@@ -26,7 +26,9 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
   final _amountFormat = intl.NumberFormat('#,###');
   final _searchController = TextEditingController();
   List<Map<String, dynamic>> _documents = [];
+  int? _filterFiscalYearId;
   int? _filterUnitSignerId;
+  String? _filterPaymentStatus;
   bool _isLoading = true;
 
   @override
@@ -286,6 +288,209 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
     return matches;
   }
 
+  bool _hasPaymentDetails(Map<String, dynamic> document) =>
+      (document['payment_tracking_code']?.toString().trim().isNotEmpty ??
+          false) ||
+      (document['payment_date']?.toString().trim().isNotEmpty ?? false);
+
+  List<Map<String, dynamic>> get _fiscalYearFilterOptions {
+    final years = <int, Map<String, dynamic>>{};
+    for (final document in _documents) {
+      final id = document['fiscal_year_id'];
+      if (id is int) {
+        years[id] = {
+          'id': id,
+          'title': document['fiscal_year_title']?.toString() ?? '',
+        };
+      }
+    }
+    return years.values.toList()
+      ..sort((a, b) => a['title'].toString().compareTo(b['title'].toString()));
+  }
+
+  Future<void> _showDocumentDetails(Map<String, dynamic> document) async {
+    try {
+      final data = await DatabaseService.instance.getDocumentForPdf(
+        document['id'] as int,
+      );
+      if (!mounted) return;
+      if (data == null) throw StateError('سند موردنظر پیدا نشد.');
+      final details = data['document'] as Map<String, dynamic>;
+      final items = (data['items'] as List).cast<Map<String, dynamic>>();
+      final amount = (details['total_amount'] as num).toDouble();
+      final screenSize = MediaQuery.sizeOf(context);
+      final action = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: Text('جزئیات سند ${details['document_number']}'),
+            content: SizedBox(
+              width: screenSize.width * 0.9 > 1100
+                  ? 1100
+                  : screenSize.width * 0.9,
+              height: screenSize.height * 0.65 > 560
+                  ? 560
+                  : screenSize.height * 0.65,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: DataTable(
+                        columns: const [
+                          DataColumn(label: Text('مشخصه')),
+                          DataColumn(label: Text('مقدار')),
+                        ],
+                        rows: [
+                          _documentDetailRow(
+                            'ذینفع',
+                            details['person_name']?.toString() ?? '—',
+                          ),
+                          _documentDetailRow(
+                            'سال مالی و تاریخ',
+                            '${details['fiscal_year_title'] ?? '—'} | ${details['document_date'] ?? '—'}',
+                          ),
+                          _documentDetailRow(
+                            'شماره سند حسابداری',
+                            details['accounting_document_number']
+                                    ?.toString()
+                                    .trim()
+                                    .isNotEmpty ==
+                                true
+                                ? details['accounting_document_number']
+                                      .toString()
+                                : '—',
+                          ),
+                          _documentDetailRow(
+                            'مبلغ کل',
+                            '${_amountFormat.format(amount)} ریال',
+                          ),
+                          _documentDetailRow(
+                            'شرح سند',
+                            details['description']?.toString() ?? '—',
+                          ),
+                          _documentDetailRow(
+                            'کد رهگیری پرداخت',
+                            details['payment_tracking_code']
+                                    ?.toString()
+                                    .trim()
+                                    .isNotEmpty ==
+                                true
+                                ? details['payment_tracking_code'].toString()
+                                : '—',
+                          ),
+                          _documentDetailRow(
+                            'تاریخ پرداخت',
+                            details['payment_date']?.toString() ?? '—',
+                          ),
+                          _documentDetailRow(
+                            'توضیحات پرداخت',
+                            details['payment_notes']?.toString() ?? '—',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'ردیف‌های سند',
+                      style: Theme.of(dialogContext).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    if (items.isEmpty)
+                      const Text('ردیفی برای نمایش وجود ندارد.')
+                    else
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: DataTable(
+                          columns: const [
+                            DataColumn(label: Text('خدمات/خرید')),
+                            DataColumn(label: Text('طرح / پروژه')),
+                            DataColumn(label: Text('منبع / فصل / نوع پرداخت')),
+                            DataColumn(label: Text('مبلغ (ریال)')),
+                            DataColumn(label: Text('شرح ردیف')),
+                          ],
+                          rows: [
+                            for (final item in items)
+                              DataRow(
+                                cells: [
+                                  DataCell(
+                                    Text(
+                                      item['work_item_title']?.toString() ??
+                                          '—',
+                                    ),
+                                  ),
+                                  DataCell(
+                                    Text(
+                                      '${item['design_title'] ?? '—'} / ${item['project_title'] ?? '—'}',
+                                    ),
+                                  ),
+                                  DataCell(
+                                    Text(
+                                      '${item['resource_title'] ?? '—'} / ${item['fasl_title'] ?? '—'} / ${item['payment_type_title'] ?? '—'}',
+                                    ),
+                                  ),
+                                  DataCell(
+                                    Text(
+                                      _amountFormat.format(
+                                        (item['amount'] as num).toDouble(),
+                                      ),
+                                    ),
+                                  ),
+                                  DataCell(
+                                    Text(item['description']?.toString() ?? ''),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('بستن'),
+              ),
+              TextButton.icon(
+                onPressed: () => Navigator.pop(dialogContext, 'payment'),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('اطلاعات پرداخت'),
+              ),
+              TextButton.icon(
+                onPressed: () => Navigator.pop(dialogContext, 'delete'),
+                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                label: const Text('حذف'),
+              ),
+              FilledButton.icon(
+                onPressed: () => Navigator.pop(dialogContext, 'edit'),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('ویرایش'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted) return;
+      if (action == 'edit') {
+        await _editDocument(document);
+      } else if (action == 'payment') {
+        await _editPaymentDetails(document);
+      } else if (action == 'delete') {
+        await _deleteDocument(document);
+      }
+    } catch (error) {
+      _showMessage('نمایش جزئیات سند ناموفق بود: $error', isError: true);
+    }
+  }
+
+  DataRow _documentDetailRow(String label, String value) => DataRow(
+    cells: [DataCell(Text(label)), DataCell(Text(value.isEmpty ? '—' : value))],
+  );
+
   void _showMessage(String message, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -325,12 +530,24 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
     final visibleDocuments = _documents.where((document) {
       final workItems =
           document['related_work_items'] as List? ?? const <Object?>[];
+      if (_filterFiscalYearId != null &&
+          document['fiscal_year_id'] != _filterFiscalYearId) {
+        return false;
+      }
       if (_filterUnitSignerId != null &&
           !workItems.any(
             (workItem) =>
                 workItem is Map<String, dynamic> &&
                 workItem['unit_signer_id'] == _filterUnitSignerId,
           )) {
+        return false;
+      }
+      if (_filterPaymentStatus == 'recorded' &&
+          !_hasPaymentDetails(document)) {
+        return false;
+      }
+      if (_filterPaymentStatus == 'unrecorded' &&
+          _hasPaymentDetails(document)) {
         return false;
       }
       if (query.isEmpty) return true;
@@ -343,6 +560,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
         document['description'],
         document['payment_tracking_code'],
         document['payment_date'],
+        document['payment_notes'],
         document['item_search_text'],
       ].whereType<Object>().join(' ').toLowerCase();
       return normalizeDigits(searchable).contains(normalizeDigits(query));
@@ -368,44 +586,153 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
             : Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText:
-                            'جستجو در اسناد، واحد بهره‌بردار و خدمات/خرید',
-                        prefixIcon: Icon(Icons.search),
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                    child: DropdownButtonFormField<int?>(
-                      initialValue: _filterUnitSignerId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'فیلتر واحد بهره‌بردار',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      items: [
-                        const DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text('همه واحدها'),
-                        ),
-                        for (final signer in _unitFilterOptions)
-                          DropdownMenuItem<int?>(
-                            value: signer['unit_signer_id'] as int,
-                            child: Text(
-                              '${signer['operating_unit']} - ${signer['unit_manager_name']}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        double fieldWidth(double preferred) =>
+                            preferred < constraints.maxWidth
+                            ? preferred
+                            : constraints.maxWidth;
+                        const decoration = InputDecoration(
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
                           ),
-                      ],
-                      onChanged: (value) =>
-                          setState(() => _filterUnitSignerId = value),
+                        );
+                        const filterStyle = TextStyle(fontSize: 13);
+                        return Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            SizedBox(
+                              width: fieldWidth(320),
+                              child: TextField(
+                                controller: _searchController,
+                                onChanged: (_) => setState(() {}),
+                                style: filterStyle,
+                                textAlign: TextAlign.right,
+                                decoration: decoration.copyWith(
+                                  labelText:
+                                      'جستجو در اسناد، واحد و خدمات/خرید',
+                                  prefixIcon: const Icon(Icons.search),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: fieldWidth(160),
+                              child: DropdownButtonFormField<int?>(
+                                initialValue: _filterFiscalYearId,
+                                isExpanded: true,
+                                style: filterStyle,
+                                decoration: decoration.copyWith(
+                                  labelText: 'فیلتر سال مالی',
+                                ),
+                                items: [
+                                  const DropdownMenuItem<int?>(
+                                    value: null,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'همه سال‌ها',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                  for (final year in _fiscalYearFilterOptions)
+                                    DropdownMenuItem<int?>(
+                                      value: year['id'] as int,
+                                      alignment:
+                                          AlignmentDirectional.centerEnd,
+                                      child: Text(
+                                        year['title'].toString(),
+                                        textAlign: TextAlign.right,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (value) => setState(
+                                  () => _filterFiscalYearId = value,
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: fieldWidth(230),
+                              child: DropdownButtonFormField<int?>(
+                                initialValue: _filterUnitSignerId,
+                                isExpanded: true,
+                                style: filterStyle,
+                                decoration: decoration.copyWith(
+                                  labelText: 'فیلتر واحد بهره‌بردار',
+                                ),
+                                items: [
+                                  const DropdownMenuItem<int?>(
+                                    value: null,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'همه واحدها',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                  for (final signer in _unitFilterOptions)
+                                    DropdownMenuItem<int?>(
+                                      value:
+                                          signer['unit_signer_id'] as int,
+                                      alignment:
+                                          AlignmentDirectional.centerEnd,
+                                      child: Text(
+                                        '${signer['operating_unit']} - ${signer['unit_manager_name']}',
+                                        textAlign: TextAlign.right,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (value) => setState(
+                                  () => _filterUnitSignerId = value,
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: fieldWidth(185),
+                              child: DropdownButtonFormField<String?>(
+                                initialValue: _filterPaymentStatus,
+                                isExpanded: true,
+                                style: filterStyle,
+                                decoration: decoration.copyWith(
+                                  labelText: 'فیلتر ثبت پرداخت',
+                                ),
+                                items: const [
+                                  DropdownMenuItem<String?>(
+                                    value: null,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'همه اسناد',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                  DropdownMenuItem<String?>(
+                                    value: 'recorded',
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'دارای اطلاعات پرداخت',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                  DropdownMenuItem<String?>(
+                                    value: 'unrecorded',
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'بدون اطلاعات پرداخت',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                ],
+                                onChanged: (value) => setState(
+                                  () => _filterPaymentStatus = value,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   Expanded(
@@ -414,7 +741,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                             child: Text(
                               _documents.isEmpty
                                   ? 'هنوز سندی ثبت نشده است.'
-                                  : 'سندی با عبارت جستجو پیدا نشد.',
+                                  : 'سندی با جستجو و فیلترهای انتخاب‌شده پیدا نشد.',
                             ),
                           )
                         : ListView.builder(
@@ -428,135 +755,167 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                 document,
                                 query,
                               );
+                              final rowColor = index.isEven
+                                  ? Theme.of(context)
+                                        .colorScheme
+                                        .surfaceContainerLow
+                                  : Theme.of(context)
+                                        .colorScheme
+                                        .surfaceContainerHighest;
                               return AlternatingBorderCard(
-                                color: index.isEven
-                                    ? Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerLow
-                                    : Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerHighest,
+                                color: rowColor,
                                 borderColor: alternatingBorderColor(
                                   context,
                                   index,
+                                  backgroundColor: rowColor,
                                 ),
-                                child: ListTile(
-                                  contentPadding:
-                                      const EdgeInsetsDirectional.fromSTEB(
-                                        16,
-                                        8,
-                                        16,
-                                        8,
-                                      ),
-                                  title: Text(
-                                    'سند ${document['document_number']} - ${document['person_name']}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  subtitle: Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          'تاریخ: ${document['document_date']} | سال مالی: ${document['fiscal_year_title']}\n'
-                                          'مبلغ: ${_amountFormat.format(amount)} ریال'
-                                          '${document['accounting_document_number'] == null || document['accounting_document_number'].toString().isEmpty ? '' : '\nشماره سند حسابداری: ${document['accounting_document_number']}'}'
-                                          '${document['description'] == null || document['description'].toString().isEmpty ? '' : '\nشرح: ${document['description']}'}'
-                                          '${document['payment_tracking_code'] == null || document['payment_tracking_code'].toString().isEmpty ? '' : '\nکد رهگیری: ${document['payment_tracking_code']}'}'
-                                          '${document['payment_date'] == null || document['payment_date'].toString().isEmpty ? '' : ' | تاریخ پرداخت: ${document['payment_date']}'}',
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    ListTile(
+                                      dense: true,
+                                      minVerticalPadding: 8,
+                                      contentPadding:
+                                          const EdgeInsetsDirectional.fromSTEB(
+                                            12,
+                                            6,
+                                            12,
+                                            6,
+                                          ),
+                                      onTap: () =>
+                                          _showDocumentDetails(document),
+                                      title: Text(
+                                        'سند ${document['document_number']} - ${document['person_name']}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
                                         ),
-                                        if (matchingReceipts.isNotEmpty)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              top: 8,
-                                            ),
-                                            child: Wrap(
-                                              spacing: 8,
-                                              runSpacing: 4,
-                                              children: [
-                                                for (
-                                                  var receiptIndex = 0;
-                                                  receiptIndex <
-                                                      matchingReceipts.length;
-                                                  receiptIndex++
-                                                )
-                                                  OutlinedButton.icon(
-                                                    onPressed: () =>
-                                                        showPurchaseReceiptSummaryDialog(
-                                                          context,
-                                                          matchingReceipts[receiptIndex]['receipt']
-                                                              as Map<
-                                                                String,
-                                                                dynamic
-                                                              >,
-                                                          title:
-                                                              '${matchingReceipts[receiptIndex]['work_item_title']} | قبض ${matchingReceipts[receiptIndex]['receipt']['number']}',
-                                                        ),
-                                                    icon: const Icon(
-                                                      Icons.receipt_long,
-                                                      size: 18,
-                                                    ),
-                                                    label: Text(
-                                                      'قبض ${matchingReceipts[receiptIndex]['receipt']['number']}'
-                                                      ' از ${matchingReceipts[receiptIndex]['work_item_title']}',
-                                                    ),
-                                                  ),
-                                              ],
+                                      ),
+                                      subtitle: Text(
+                                        'تاریخ: ${document['document_date']}'
+                                        ' | سال مالی: ${document['fiscal_year_title']}'
+                                        ' | مبلغ: ${_amountFormat.format(amount)} ریال'
+                                        '${_hasPaymentDetails(document) ? ' | اطلاعات پرداخت ثبت شده' : ' | اطلاعات پرداخت ثبت نشده'}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      trailing: Wrap(
+                                        spacing: 0,
+                                        children: [
+                                          IconButton(
+                                            tooltip: 'ویرایش سند',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            constraints:
+                                                const BoxConstraints.tightFor(
+                                                  width: 40,
+                                                  height: 40,
+                                                ),
+                                            padding: EdgeInsets.zero,
+                                            onPressed: () =>
+                                                _editDocument(document),
+                                            icon: const Icon(
+                                              Icons.edit_outlined,
                                             ),
                                           ),
-                                      ],
-                                    ),
-                                  ),
-                                  trailing: Wrap(
-                                    spacing: 0,
-                                    children: [
-                                      IconButton(
-                                        tooltip: 'ویرایش سند',
-                                        onPressed: () =>
-                                            _editDocument(document),
-                                        icon: const Icon(Icons.edit_outlined),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'ثبت کد رهگیری و تاریخ پرداخت',
-                                        onPressed: () =>
-                                            _editPaymentDetails(document),
-                                        icon: const Icon(
-                                          Icons.fact_check_outlined,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'حذف سند',
-                                        onPressed: () =>
-                                            _deleteDocument(document),
-                                        icon: const Icon(
-                                          Icons.delete_outline,
-                                          color: Colors.red,
-                                        ),
-                                      ),
-                                      PopupMenuButton<PdfOutputAction>(
-                                        tooltip: 'چاپ یا اشتراک‌گذاری PDF',
-                                        onSelected: (action) =>
-                                            _outputDocument(document, action),
-                                        itemBuilder: (_) => const [
-                                          PopupMenuItem(
-                                            value: PdfOutputAction.print,
-                                            child: Text('چاپ مستقیم'),
+                                          IconButton(
+                                            tooltip:
+                                                'ثبت کد رهگیری و تاریخ پرداخت',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            constraints:
+                                                const BoxConstraints.tightFor(
+                                                  width: 40,
+                                                  height: 40,
+                                                ),
+                                            padding: EdgeInsets.zero,
+                                            onPressed: () =>
+                                                _editPaymentDetails(document),
+                                            icon: const Icon(
+                                              Icons.fact_check_outlined,
+                                            ),
                                           ),
-                                          PopupMenuItem(
-                                            value: PdfOutputAction.share,
-                                            child: Text('اشتراک‌گذاری'),
+                                          IconButton(
+                                            tooltip: 'حذف سند',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            constraints:
+                                                const BoxConstraints.tightFor(
+                                                  width: 40,
+                                                  height: 40,
+                                                ),
+                                            padding: EdgeInsets.zero,
+                                            onPressed: () =>
+                                                _deleteDocument(document),
+                                            icon: const Icon(
+                                              Icons.delete_outline,
+                                              color: Colors.red,
+                                            ),
+                                          ),
+                                          PopupMenuButton<PdfOutputAction>(
+                                            tooltip: 'چاپ یا اشتراک‌گذاری PDF',
+                                            onSelected: (action) =>
+                                                _outputDocument(
+                                                  document,
+                                                  action,
+                                                ),
+                                            itemBuilder: (_) => const [
+                                              PopupMenuItem(
+                                                value: PdfOutputAction.print,
+                                                child: Text('چاپ مستقیم'),
+                                              ),
+                                              PopupMenuItem(
+                                                value: PdfOutputAction.share,
+                                                child: Text('اشتراک‌گذاری'),
+                                              ),
+                                            ],
+                                            icon: const Icon(
+                                              Icons.picture_as_pdf_outlined,
+                                            ),
                                           ),
                                         ],
-                                        icon: const Icon(
-                                          Icons.picture_as_pdf_outlined,
+                                      ),
+                                    ),
+                                    if (matchingReceipts.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsetsDirectional
+                                            .only(
+                                          start: 72,
+                                          end: 12,
+                                          bottom: 10,
+                                        ),
+                                        child: Wrap(
+                                          spacing: 8,
+                                          runSpacing: 4,
+                                          children: [
+                                            for (final match in matchingReceipts)
+                                              OutlinedButton.icon(
+                                                onPressed: () =>
+                                                    showPurchaseReceiptSummaryDialog(
+                                                      context,
+                                                      match['receipt']
+                                                          as Map<
+                                                            String,
+                                                            dynamic
+                                                          >,
+                                                      title:
+                                                          '${match['work_item_title']} | قبض ${match['receipt']['number']}',
+                                                    ),
+                                                icon: const Icon(
+                                                  Icons.receipt_long,
+                                                  size: 18,
+                                                ),
+                                                label: Text(
+                                                  'قبض ${match['receipt']['number']}'
+                                                  ' از ${match['work_item_title']}',
+                                                ),
+                                              ),
+                                          ],
                                         ),
                                       ),
-                                    ],
-                                  ),
+                                  ],
                                 ),
                               );
                             },
