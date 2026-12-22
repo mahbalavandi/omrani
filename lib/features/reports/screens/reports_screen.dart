@@ -157,34 +157,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
         selectedFilters: _selectedBudgetFilters,
       );
 
-  List<Map<String, dynamic>> _options(
-    String idKey,
-    String labelKey, {
-    String? shortLabelKey,
-    required String filterKey,
-  }) {
-    final options = <int, Map<String, String>>{};
-    for (final row in _rowsForFilter(filterKey)) {
-      final id = row[idKey] as int?;
-      if (id != null) {
-        options[id] = {
-          'title': row[labelKey]?.toString() ?? '',
-          'shortTitle': row[shortLabelKey]?.toString() ?? '',
-        };
-      }
-    }
-    return options.entries
-        .map(
-          (entry) => {
-            'id': entry.key,
-            'title': entry.value['title']!,
-            'shortTitle': entry.value['shortTitle']!,
-          },
-        )
-        .toList()
-      ..sort((a, b) => a['title'].toString().compareTo(b['title'].toString()));
-  }
-
   Widget _filter(
     String label,
     String idKey,
@@ -194,11 +166,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
     ValueChanged<int?> onChanged, {
     String? shortLabelKey,
   }) {
-    final options = _options(
-      idKey,
-      labelKey,
+    final options = BudgetReportFilters.optionsForFilter(
+      rows: _budgetRows,
+      activeFiscalYearId: _activeFiscalYearId,
       filterKey: filterKey,
-      shortLabelKey: shortLabelKey,
+      idKey: idKey,
+      titleKey: labelKey,
+      shortTitleKey: shortLabelKey,
+      selectedFilters: _selectedBudgetFilters,
     );
     return SizedBox(
       width: 205,

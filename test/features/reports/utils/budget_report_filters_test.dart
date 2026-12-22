@@ -49,6 +49,32 @@ void main() {
     expect(options.every((row) => row['fiscal_year_id'] == 2026), isTrue);
   });
 
+  test('project options are restricted to the selected design', () {
+    final options = BudgetReportFilters.optionsForFilter(
+      rows: rows,
+      activeFiscalYearId: 2026,
+      filterKey: 'project',
+      idKey: 'project_id',
+      titleKey: 'project_title',
+      selectedFilters: const {'design': 1},
+    );
+
+    expect(options.map((option) => option['id']), [10]);
+  });
+
+  test('resource options are restricted to the selected project', () {
+    final options = BudgetReportFilters.optionsForFilter(
+      rows: rows,
+      activeFiscalYearId: 2026,
+      filterKey: 'resource',
+      idKey: 'resource_id',
+      titleKey: 'resource_title',
+      selectedFilters: const {'design': 1, 'project': 10},
+    );
+
+    expect(options.map((option) => option['id']).toSet(), {100, 101});
+  });
+
   test('changing a filter clears only its descendants', () {
     final filters = BudgetReportFilters.afterChange(
       selectedFilters: const {

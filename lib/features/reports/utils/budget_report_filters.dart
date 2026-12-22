@@ -52,6 +52,42 @@ class BudgetReportFilters {
     }).toList();
   }
 
+  static List<Map<String, dynamic>> optionsForFilter({
+    required Iterable<Map<String, dynamic>> rows,
+    required int? activeFiscalYearId,
+    required String filterKey,
+    required String idKey,
+    required String titleKey,
+    String? shortTitleKey,
+    required Map<String, int?> selectedFilters,
+  }) {
+    final options = <int, Map<String, String>>{};
+    for (final row in rowsForFilter(
+      rows: rows,
+      activeFiscalYearId: activeFiscalYearId,
+      filterKey: filterKey,
+      selectedFilters: selectedFilters,
+    )) {
+      final id = row[idKey] as int?;
+      if (id == null) continue;
+      options[id] = {
+        'title': row[titleKey]?.toString() ?? '',
+        'shortTitle': row[shortTitleKey]?.toString() ?? '',
+      };
+    }
+
+    return options.entries
+        .map(
+          (entry) => {
+            'id': entry.key,
+            'title': entry.value['title']!,
+            'shortTitle': entry.value['shortTitle']!,
+          },
+        )
+        .toList()
+      ..sort((a, b) => a['title'].toString().compareTo(b['title'].toString()));
+  }
+
   static List<Map<String, dynamic>> filteredBudgetRows({
     required Iterable<Map<String, dynamic>> rows,
     required int? activeFiscalYearId,
