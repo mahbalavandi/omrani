@@ -21,8 +21,12 @@ class FilteredListPrintField {
 class FilteredListPdfService {
   FilteredListPdfService._();
 
+  static List<DocumentPaperSize> get paperSizes => DocumentPdfService.paperSizes;
+
   static const documentsSettingKey = 'print.documents.fields';
   static const workItemsSettingKey = 'print.work_items.fields';
+  static const documentsPaperSizeSettingKey = 'print.documents.paper_size';
+  static const workItemsPaperSizeSettingKey = 'print.work_items.paper_size';
 
   static const documentFields = <FilteredListPrintField>[
     FilteredListPrintField(key: 'document_number', title: 'شماره سند'),
@@ -101,6 +105,36 @@ class FilteredListPdfService {
     };
   }
 
+  static String paperSizeSettingKeyFor(String listKey) {
+    return switch (listKey) {
+      'documents' => documentsPaperSizeSettingKey,
+      'work_items' => workItemsPaperSizeSettingKey,
+      _ => throw ArgumentError.value(
+        listKey,
+        'listKey',
+        'فهرست چاپ ناشناخته است.',
+      ),
+    };
+  }
+
+  static String selectedPaperSize(
+    Map<String, String> settings,
+    String listKey,
+  ) {
+    final configuredSizes = [
+      settings[paperSizeSettingKeyFor(listKey)],
+      settings['pdf.paper_size'],
+      'a4',
+    ];
+    for (final paperSize in configuredSizes) {
+      if (paperSize != null &&
+          DocumentPdfService.paperSizes.any((size) => size.key == paperSize)) {
+        return paperSize;
+      }
+    }
+    return 'a4';
+  }
+
   static Set<String> selectedFieldKeys(
     Map<String, String> settings,
     String listKey,
@@ -144,9 +178,11 @@ class FilteredListPdfService {
   }) async {
     final config = {...DatabaseService.defaultAppSettings, ...settings};
     final fieldKeys = selectedFieldKeys(config, listKey);
+    final paperSize = selectedPaperSize(config, listKey);
     if (fieldKeys.isEmpty) {
       throw StateError('برای چاپ، دست‌کم یک فیلد را در تنظیمات انتخاب کنید.');
     }
+    config[paperSizeSettingKeyFor(listKey)] = paperSize;
 
     final bytes = await buildListPdf(
       listKey: listKey,
@@ -160,9 +196,7 @@ class FilteredListPdfService {
         : 'فهرست-خدمات-و-خریدها.pdf';
     await Printing.layoutPdf(
       name: fileName,
-      format: DocumentPdfService.pageFormatForKey(
-        config['pdf.paper_size'],
-      ).landscape,
+      format: DocumentPdfService.pageFormatForKey(paperSize).landscape,
       onLayout: (_) async => bytes,
     );
   }
@@ -239,7 +273,7 @@ class FilteredListPdfService {
       pdf.addPage(
         pw.MultiPage(
           pageFormat: DocumentPdfService.pageFormatForKey(
-            config['pdf.paper_size'],
+            selectedPaperSize(config, request.listKey),
           ).landscape,
           margin: const pw.EdgeInsets.all(24),
           theme: pw.ThemeData.withFont(

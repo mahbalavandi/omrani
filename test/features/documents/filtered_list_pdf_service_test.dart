@@ -35,6 +35,50 @@ void main() {
     expect(selected, isEmpty);
   });
 
+  test('uses separate printable page sizes for each list', () {
+    const settings = {
+      FilteredListPdfService.documentsPaperSizeSettingKey: 'a3',
+      FilteredListPdfService.workItemsPaperSizeSettingKey: 'letter',
+      'pdf.paper_size': 'a5',
+    };
+
+    expect(
+      FilteredListPdfService.selectedPaperSize(settings, 'documents'),
+      'a3',
+    );
+    expect(
+      FilteredListPdfService.selectedPaperSize(settings, 'work_items'),
+      'letter',
+    );
+  });
+
+  test('falls back to the shared PDF paper size for older settings', () {
+    expect(
+      FilteredListPdfService.selectedPaperSize(
+        const {'pdf.paper_size': 'a5'},
+        'documents',
+      ),
+      'a5',
+    );
+    expect(
+      FilteredListPdfService.selectedPaperSize(const {}, 'work_items'),
+      'a4',
+    );
+  });
+
+  test('ignores unsupported per-list paper sizes', () {
+    expect(
+      FilteredListPdfService.selectedPaperSize(
+        const {
+          FilteredListPdfService.documentsPaperSizeSettingKey: 'unsupported',
+          'pdf.paper_size': 'a3',
+        },
+        'documents',
+      ),
+      'a3',
+    );
+  });
+
   test('keeps shaped fonts alive until the PDF bytes are generated', () async {
     final bytes = await FilteredListPdfService.buildListPdf(
       listKey: 'documents',
