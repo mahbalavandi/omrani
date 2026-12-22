@@ -5,6 +5,7 @@ import 'package:tankhah/core/utils/pdf_export.dart';
 import 'package:tankhah/core/utils/list_group_positions.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
 import 'package:tankhah/core/widgets/backup_restore_dialog.dart';
+import 'package:tankhah/features/reports/utils/budget_report_filters.dart';
 import 'package:tankhah/features/reports/screens/budget_report_pdf_service.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
 
@@ -18,8 +19,10 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> {
   final _amountFormat = intl.NumberFormat('#,###');
   List<Map<String, dynamic>> _budgetRows = [];
+  List<Map<String, dynamic>> _workItemBudgetLinks = [];
   List<Map<String, dynamic>> _workItems = [];
-  int? _fiscalYearId;
+  int? _activeFiscalYearId;
+  String? _activeFiscalYearTitle;
   int? _designId;
   int? _projectId;
   int? _resourceId;
@@ -27,6 +30,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
   int? _paymentTypeId;
   bool _loading = true;
   String? _error;
+
+  Map<String, int?> get _selectedBudgetFilters => {
+    'design': _designId,
+    'project': _projectId,
+    'resource': _resourceId,
+    'fasl': _faslId,
+    'paymentType': _paymentTypeId,
+  };
 
   @override
   void initState() {
@@ -47,15 +58,26 @@ class _ReportsScreenState extends State<ReportsScreen> {
         service.getBudgetReportRows(),
         service.getWorkItems(),
         service.getAppSettings(),
+        service.getFiscalYears(),
+        service.getWorkItemBudgetLinks(),
       ]);
       if (!mounted) return;
       setState(() {
         _budgetRows = (results[0] as List).cast<Map<String, dynamic>>();
         _workItems = (results[1] as List).cast<Map<String, dynamic>>();
         final settings = results[2] as Map<String, String>;
-        _fiscalYearId = int.tryParse(
-          settings['report.filter.fiscal_year_id'] ?? '',
+        final fiscalYears = (results[3] as List).cast<Map<String, dynamic>>();
+        final activeYear = fiscalYears.where(
+          (year) => year['is_active'] == 1,
         );
+        _activeFiscalYearId = activeYear.isEmpty
+            ? null
+            : activeYear.first['id'] as int;
+        _activeFiscalYearTitle = activeYear.isEmpty
+            ? null
+            : activeYear.first['title'].toString();
+        _workItemBudgetLinks = (results[4] as List)
+            .cast<Map<String, dynamic>>();
         _designId = int.tryParse(settings['report.filter.design_id'] ?? '');
         _projectId = int.tryParse(settings['report.filter.project_id'] ?? '');
         _resourceId = int.tryParse(settings['report.filter.resource_id'] ?? '');
@@ -63,6 +85,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         _paymentTypeId = int.tryParse(
           settings['report.filter.payment_type_id'] ?? '',
         );
+        _normalizeFilterSelections();
         _loading = false;
       });
     } catch (error) {
@@ -79,7 +102,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final settings = await service.getAppSettings();
     await service.saveAppSettings({
       ...settings,
-      'report.filter.fiscal_year_id': _fiscalYearId?.toString() ?? '',
+      'report.filter.fiscal_year_id': '',
       'report.filter.design_id': _designId?.toString() ?? '',
       'report.filter.project_id': _projectId?.toString() ?? '',
       'report.filter.resource_id': _resourceId?.toString() ?? '',
@@ -88,25 +111,60 @@ class _ReportsScreenState extends State<ReportsScreen> {
     });
   }
 
+  List<Map<String, dynamic>> _rowsForFilter(String filterKey) =>
+      BudgetReportFilters.rowsForFilter(
+        rows: _budgetRows,
+        activeFiscalYearId: _activeFiscalYearId,
+        filterKey: filterKey,
+        selectedFilters: _selectedBudgetFilters,
+      );
+
+  void _normalizeFilterSelections() {
+    bool hasOption(String key, String idKey, int? value) {
+      return value == null ||
+          _rowsForFilter(key).any((row) => row[idKey] == value);
+    }
+
+    if (!hasOption('design', 'design_id', _designId)) _designId = null;
+    if (!hasOption('project', 'project_id', _projectId)) _projectId = null;
+    if (!hasOption('resource', 'resource_id', _resourceId)) _resourceId = null;
+    if (!hasOption('fasl', 'fasl_id', _faslId)) _faslId = null;
+    if (!hasOption('paymentType', 'payment_type_id', _paymentTypeId)) {
+      _paymentTypeId = null;
+    }
+  }
+
+  void _changeFilter(String key, int? value) {
+    final filters = BudgetReportFilters.afterChange(
+      selectedFilters: _selectedBudgetFilters,
+      filterKey: key,
+      value: value,
+    );
+    setState(() {
+      _designId = filters['design'];
+      _projectId = filters['project'];
+      _resourceId = filters['resource'];
+      _faslId = filters['fasl'];
+      _paymentTypeId = filters['paymentType'];
+    });
+    _saveFilters();
+  }
+
   List<Map<String, dynamic>> get _filteredBudgetRows =>
-      _budgetRows.where((row) {
-        return (_fiscalYearId == null ||
-                row['fiscal_year_id'] == _fiscalYearId) &&
-            (_designId == null || row['design_id'] == _designId) &&
-            (_projectId == null || row['project_id'] == _projectId) &&
-            (_resourceId == null || row['resource_id'] == _resourceId) &&
-            (_faslId == null || row['fasl_id'] == _faslId) &&
-            (_paymentTypeId == null ||
-                row['payment_type_id'] == _paymentTypeId);
-      }).toList();
+      BudgetReportFilters.filteredBudgetRows(
+        rows: _budgetRows,
+        activeFiscalYearId: _activeFiscalYearId,
+        selectedFilters: _selectedBudgetFilters,
+      );
 
   List<Map<String, dynamic>> _options(
     String idKey,
-    String labelKey, [
+    String labelKey, {
     String? shortLabelKey,
-  ]) {
+    required String filterKey,
+  }) {
     final options = <int, Map<String, String>>{};
-    for (final row in _budgetRows) {
+    for (final row in _rowsForFilter(filterKey)) {
       final id = row[idKey] as int?;
       if (id != null) {
         options[id] = {
@@ -131,11 +189,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
     String label,
     String idKey,
     String labelKey,
+    String filterKey,
     int? value,
-    ValueChanged<int?> onChanged, [
+    ValueChanged<int?> onChanged, {
     String? shortLabelKey,
-  ]) {
-    final options = _options(idKey, labelKey, shortLabelKey);
+  }) {
+    final options = _options(
+      idKey,
+      labelKey,
+      filterKey: filterKey,
+      shortLabelKey: shortLabelKey,
+    );
     return SizedBox(
       width: 205,
       child: SearchableDropdownFormField<int>(
@@ -199,6 +263,93 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  List<Map<String, dynamic>> get _filteredWorkItems {
+    return BudgetReportFilters.filteredWorkItems(
+      workItems: _workItems,
+      budgetLinks: _workItemBudgetLinks,
+      activeFiscalYearId: _activeFiscalYearId,
+      selectedFilters: _selectedBudgetFilters,
+    );
+  }
+
+  Widget _buildReportFilters() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _activeFiscalYearTitle == null
+              ? 'سال مالی فعالی تعیین نشده است.'
+              : 'سال مالی فعال: $_activeFiscalYearTitle',
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            _filter(
+              'طرح',
+              'design_id',
+              'design_title',
+              'design',
+              _designId,
+              (value) => _changeFilter('design', value),
+              shortLabelKey: 'design_short_title',
+            ),
+            _filter(
+              'پروژه',
+              'project_id',
+              'project_title',
+              'project',
+              _projectId,
+              (value) => _changeFilter('project', value),
+              shortLabelKey: 'project_short_title',
+            ),
+            _filter(
+              'منبع مالی',
+              'resource_id',
+              'resource_title',
+              'resource',
+              _resourceId,
+              (value) => _changeFilter('resource', value),
+              shortLabelKey: 'resource_short_title',
+            ),
+            _filter(
+              'فصل',
+              'fasl_id',
+              'fasl_title',
+              'fasl',
+              _faslId,
+              (value) => _changeFilter('fasl', value),
+              shortLabelKey: 'fasl_short_title',
+            ),
+            _filter(
+              'نوع اعتبار / روش پرداخت',
+              'payment_type_id',
+              'payment_type_title',
+              'paymentType',
+              _paymentTypeId,
+              (value) => _changeFilter('paymentType', value),
+            ),
+            OutlinedButton.icon(
+              onPressed: () {
+                setState(() {
+                  _designId = null;
+                  _projectId = null;
+                  _resourceId = null;
+                  _faslId = null;
+                  _paymentTypeId = null;
+                });
+                _saveFilters();
+              },
+              icon: const Icon(Icons.filter_alt_off),
+              label: const Text('پاک‌کردن فیلترها'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _buildBudgetReport() {
     final rows = _filteredBudgetRows;
     final designPositions = consecutiveGroupPositions(
@@ -213,79 +364,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  _filter(
-                    'سال مالی',
-                    'fiscal_year_id',
-                    'fiscal_year_title',
-                    _fiscalYearId,
-                    (value) {
-                      setState(() => _fiscalYearId = value);
-                      _saveFilters();
-                    },
-                  ),
-                  _filter('طرح', 'design_id', 'design_title', _designId, (
-                    value,
-                  ) {
-                    setState(() => _designId = value);
-                    _saveFilters();
-                  }, 'design_short_title'),
-                  _filter(
-                    'پروژه',
-                    'project_id',
-                    'project_title',
-                    _projectId,
-                    (value) {
-                      setState(() => _projectId = value);
-                      _saveFilters();
-                    },
-                    'project_short_title',
-                  ),
-                  _filter(
-                    'منبع مالی',
-                    'resource_id',
-                    'resource_title',
-                    _resourceId,
-                    (value) {
-                      setState(() => _resourceId = value);
-                      _saveFilters();
-                    },
-                    'resource_short_title',
-                  ),
-                  _filter('فصل', 'fasl_id', 'fasl_title', _faslId, (value) {
-                    setState(() => _faslId = value);
-                    _saveFilters();
-                  }, 'fasl_short_title'),
-                  _filter(
-                    'نوع اعتبار / روش پرداخت',
-                    'payment_type_id',
-                    'payment_type_title',
-                    _paymentTypeId,
-                    (value) {
-                      setState(() => _paymentTypeId = value);
-                      _saveFilters();
-                    },
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _fiscalYearId = null;
-                        _designId = null;
-                        _projectId = null;
-                        _resourceId = null;
-                        _faslId = null;
-                        _paymentTypeId = null;
-                      });
-                      _saveFilters();
-                    },
-                    icon: const Icon(Icons.filter_alt_off),
-                    label: const Text('پاک‌کردن فیلترها'),
-                  ),
-                ],
-              ),
+              _buildReportFilters(),
               const SizedBox(height: 8),
               _summaryCards(context, [
                 ('تخصیص‌یافته', _total('total_allocated', rows)),
@@ -367,31 +446,39 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Widget _buildWorkItemReport(BuildContext context) {
-    final total = _total('total_amount', _workItems);
-    final paid = _total('paid_amount', _workItems);
-    final remaining = _total('remaining_amount', _workItems);
+    final workItems = _filteredWorkItems;
+    final total = _total('total_amount', workItems);
+    final paid = _total('paid_amount', workItems);
+    final remaining = _total('remaining_amount', workItems);
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: _summaryCards(context, [
-            ('مبلغ تعهدها', total),
-            ('پرداخت‌شده', paid),
-            ('مانده پرداخت', remaining),
-          ]),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildReportFilters(),
+              const SizedBox(height: 8),
+              _summaryCards(context, [
+                ('مبلغ تعهدها', total),
+                ('پرداخت‌شده', paid),
+                ('مانده پرداخت', remaining),
+              ]),
+            ],
+          ),
         ),
         const Divider(height: 1),
         Expanded(
           child:
-              _workItems.isEmpty
+              workItems.isEmpty
                   ? const Center(
-                    child: Text('خدمات/خریدی برای گزارش وجود ندارد.'),
+                    child: Text('برای فیلترهای انتخاب‌شده تعهدی پیدا نشد.'),
                   )
                   : ListView.builder(
                     padding: const EdgeInsets.all(12),
-                    itemCount: _workItems.length,
+                    itemCount: workItems.length,
                     itemBuilder: (context, index) {
-                      final item = _workItems[index];
+                      final item = workItems[index];
                       final openAmount =
                           (item['remaining_amount'] as num).toDouble();
                       return AlternatingBorderCard(
