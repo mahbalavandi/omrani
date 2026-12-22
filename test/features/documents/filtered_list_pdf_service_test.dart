@@ -34,4 +34,25 @@ void main() {
 
     expect(selected, isEmpty);
   });
+
+  test('keeps shaped fonts alive until the PDF bytes are generated', () async {
+    final bytes = await FilteredListPdfService.buildListPdf(
+      listKey: 'documents',
+      title: 'فهرست اسناد صادرشده',
+      rows: [
+        {
+          'document_number': '۱',
+          'person_name': 'ذینفع نمونه',
+        },
+      ],
+      fieldKeys: {'document_number', 'person_name'},
+      settings: const {
+        'pdf.report.heading.font': 'titr',
+        'pdf.report.table.header.font': 'titr',
+        'pdf.report.table.body.font': 'titr',
+      },
+    );
+
+    expect(bytes, isNotEmpty);
+  });
 }
