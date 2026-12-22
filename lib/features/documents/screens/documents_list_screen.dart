@@ -11,6 +11,7 @@ import 'package:tankhah/core/utils/pdf_export.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
 import 'package:tankhah/features/documents/screens/document_pdf_service.dart';
+import 'package:tankhah/features/documents/screens/filtered_list_pdf_service.dart';
 import 'package:tankhah/features/documents/screens/issue_document_screen.dart';
 import 'package:tankhah/features/documents/widgets/purchase_receipt_summary_dialog.dart';
 import 'package:tankhah/models/work_item_details.dart';
@@ -34,6 +35,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
   String? _filterPaymentStatus;
   WorkItemKind? _filterWorkItemKind;
   bool _isLoading = true;
+  bool _isPrintingFilteredList = false;
 
   @override
   void initState() {
@@ -102,6 +104,24 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
       _showMessage('تولید PDF ناموفق بود: $error', isError: true);
     } finally {
       if (mounted) setState(() => _isExportingPdf = false);
+    }
+  }
+
+  Future<void> _printFilteredDocuments(
+    List<Map<String, dynamic>> documents,
+  ) async {
+    if (_isPrintingFilteredList || documents.isEmpty) return;
+    setState(() => _isPrintingFilteredList = true);
+    try {
+      final settings = await DatabaseService.instance.getAppSettings();
+      await FilteredListPdfService.printDocuments(
+        rows: documents,
+        settings: settings,
+      );
+    } catch (error) {
+      _showMessage('چاپ فهرست اسناد ناموفق بود: $error', isError: true);
+    } finally {
+      if (mounted) setState(() => _isPrintingFilteredList = false);
     }
   }
 
@@ -1357,6 +1377,28 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                 onChanged: (value) => setState(
                                   () => _filterWorkItemKind = value,
                                 ),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _isPrintingFilteredList ||
+                                      visibleDocuments.isEmpty
+                                  ? null
+                                  : () => _printFilteredDocuments(
+                                      visibleDocuments,
+                                    ),
+                              icon: _isPrintingFilteredList
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.print_outlined),
+                              label: Text(
+                                _isPrintingFilteredList
+                                    ? 'در حال آماده‌سازی...'
+                                    : 'چاپ فهرست (${visibleDocuments.length})',
                               ),
                             ),
                           ],

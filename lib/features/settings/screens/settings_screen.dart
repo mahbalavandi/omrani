@@ -3,6 +3,7 @@ import 'package:tankhah/core/widgets/searchable_dropdown.dart';
 import 'package:tankhah/core/database/database_service.dart';
 import 'package:tankhah/core/utils/currency_formatter.dart';
 import 'package:tankhah/core/utils/pdf_font_catalog.dart';
+import 'package:tankhah/features/documents/screens/filtered_list_pdf_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -124,6 +125,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _datePickerSettingsFormKey = GlobalKey<FormState>();
   final Map<String, TextEditingController> _controllers = {};
   Map<String, String> _settings = {};
+  Map<String, Set<String>> _selectedPrintFields = {};
   List<Map<String, dynamic>> _signers = [];
   List<Map<String, dynamic>> _roles = [];
   String _paperSize = 'a4';
@@ -159,6 +161,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ]);
       if (!mounted) return;
       _settings = results[0] as Map<String, String>;
+      _selectedPrintFields = {
+        for (final listKey in ['documents', 'work_items'])
+          listKey: FilteredListPdfService.selectedFieldKeys(
+            _settings,
+            listKey,
+          ),
+      };
       _signers = results[1] as List<Map<String, dynamic>>;
       _roles = results[2] as List<Map<String, dynamic>>;
       _paperSize = _settings['pdf.paper_size'] ?? 'a4';
@@ -214,6 +223,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         'backup.share_file': _shareBackup.toString(),
         'finance.service_auto_vat': _autoVatForServices.toString(),
         'finance.purchase_auto_vat': _autoVatForPurchases.toString(),
+        for (final entry in _selectedPrintFields.entries)
+          FilteredListPdfService.settingKeyFor(entry.key):
+              entry.value.join(','),
         for (final entry in _controllers.entries)
           entry.key: entry.value.text.trim(),
       };
@@ -535,7 +547,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 7,
+      length: 9,
       child: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
@@ -551,6 +563,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 Tab(icon: Icon(Icons.description_outlined), text: 'PDF برآورد'),
                 Tab(icon: Icon(Icons.table_chart_outlined), text: 'PDF گزارش'),
+                Tab(
+                  icon: Icon(Icons.print_outlined),
+                  text: 'چاپ اسناد',
+                ),
+                Tab(
+                  icon: Icon(Icons.print_outlined),
+                  text: 'چاپ خدمات/خریدها',
+                ),
                 Tab(icon: Icon(Icons.calendar_month), text: 'انتخاب‌گر تاریخ'),
                 Tab(icon: Icon(Icons.people_alt_outlined), text: 'امضاکنندگان'),
                 Tab(icon: Icon(Icons.draw_outlined), text: 'عناوین امضا'),
@@ -568,6 +588,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           _buildCoverPdfSettings(),
                           _buildEstimatePdfSettings(),
                           _buildReportPdfSettings(),
+                          _buildFilteredListSettings(
+                            listKey: 'documents',
+                            title: 'فیلدهای چاپ فهرست اسناد صادرشده',
+                          ),
+                          _buildFilteredListSettings(
+                            listKey: 'work_items',
+                            title: 'فیلدهای چاپ فهرست خدمات/خریدها',
+                          ),
                           _buildDatePickerSettings(),
                           _buildSigners(),
                           _buildRoles(),
@@ -748,6 +776,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _pdfSection('قلم‌ها و اندازه‌های گزارش', 'pdf.report.'),
         ],
       ),
+    );
+  }
+
+  Widget _buildFilteredListSettings({
+    required String listKey,
+    required String title,
+  }) {
+    final selected = _selectedPrintFields[listKey] ?? <String>{};
+    final fields = FilteredListPdfService.fieldsFor(listKey);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        const Text(
+          'انتخاب کنید کدام ستون‌ها هنگام چاپ فهرست فیلترشده نمایش داده شوند.',
+        ),
+        const Divider(height: 24),
+        for (final field in fields)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(field.title),
+            value: selected.contains(field.key),
+            onChanged: (value) {
+              if (value == false && selected.length == 1) {
+                _message('برای چاپ، دست‌کم یک فیلد باید انتخاب شده باشد.');
+                return;
+              }
+              setState(() {
+                if (value == true) {
+                  selected.add(field.key);
+                } else {
+                  selected.remove(field.key);
+                }
+              });
+            },
+          ),
+      ],
     );
   }
 
