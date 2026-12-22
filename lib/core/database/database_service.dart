@@ -341,6 +341,25 @@ class DatabaseService {
     ''');
   }
 
+  Future<List<Map<String, dynamic>>> getWorkItemBudgetLinks() async {
+    final db = await database;
+    return db.rawQuery('''
+      SELECT DISTINCT
+        di.work_item_id,
+        d.fiscal_year_id,
+        di.project_id,
+        p.design_id,
+        di.resource_id,
+        di.fasl_id,
+        di.payment_type_id
+      FROM document_items di
+      JOIN work_items wi ON wi.id = di.work_item_id
+      JOIN documents d ON d.id = di.document_id
+      JOIN projects p ON p.id = di.project_id
+      WHERE di.work_item_id IS NOT NULL
+    ''');
+  }
+
   Future<List<Map<String, dynamic>>> getFiscalYears() async {
     final db = await database;
     return db.query('fiscal_years', orderBy: 'id DESC');
