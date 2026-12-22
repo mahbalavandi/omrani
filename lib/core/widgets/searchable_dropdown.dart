@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 class SearchableDropdownOption<T> {
@@ -89,6 +91,19 @@ class _SearchableDropdownFormFieldState<T>
       builder: (dialogContext) {
         var query = '';
         final selectedFilters = <String, String>{};
+        final screenSize = MediaQuery.sizeOf(dialogContext);
+        final dialogWidth = math
+            .min(
+              widget.filters.isEmpty ? 560.0 : 1000.0,
+              screenSize.width - 48,
+            )
+            .toDouble();
+        final dialogHeight = math
+            .min(
+              widget.filters.isEmpty ? 420.0 : 850.0,
+              screenSize.height - 48,
+            )
+            .toDouble();
         return StatefulBuilder(
           builder: (context, setDialogState) {
             final filtered =
@@ -102,103 +117,104 @@ class _SearchableDropdownFormFieldState<T>
                             option.filterValues[filter.key] == selected;
                       });
                 }).toList();
+            final filterWidth = dialogWidth < 620
+                ? dialogWidth - 40
+                : (dialogWidth - 52) / 2;
             return Directionality(
               textDirection: TextDirection.rtl,
-              child: AlertDialog(
-                title: Text('انتخاب ${widget.labelText}'),
-                content: SizedBox(
-                  width: 560,
-                  height: MediaQuery.sizeOf(context).height * 0.7,
-                  child: Column(
-                    children: [
-                      TextField(
-                        autofocus: true,
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          labelText: 'جستجو',
-                          border: OutlineInputBorder(),
+              child: Dialog(
+                insetPadding: const EdgeInsets.all(24),
+                child: SizedBox(
+                  width: dialogWidth,
+                  height: dialogHeight,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'انتخاب ${widget.labelText}',
+                          style: Theme.of(context).textTheme.titleLarge,
+                          textAlign: TextAlign.right,
                         ),
-                        onChanged:
-                            (value) =>
-                                setDialogState(() => query = value.trim()),
-                      ),
-                      if (widget.filters.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final filter in widget.filters)
-                              SizedBox(
-                                width: 170,
-                                child: DropdownButtonFormField<String>(
-                                  initialValue:
-                                      selectedFilters[filter.key] ?? '',
-                                  decoration: InputDecoration(
-                                    labelText: filter.label,
-                                    border: const OutlineInputBorder(),
-                                    isDense: true,
+                        const SizedBox(height: 12),
+                        TextField(
+                          autofocus: true,
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.search),
+                            labelText: 'جستجو',
+                            border: OutlineInputBorder(),
+                          ),
+                          onChanged: (value) =>
+                              setDialogState(() => query = value.trim()),
+                        ),
+                        if (widget.filters.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 12,
+                            runSpacing: 10,
+                            children: [
+                              for (final filter in widget.filters)
+                                SizedBox(
+                                  width: filterWidth,
+                                  child: _buildFilterSelector(
+                                    context,
+                                    filter: filter,
+                                    value: selectedFilters[filter.key],
+                                    onChanged: (value) {
+                                      setDialogState(() {
+                                        if (value == null) {
+                                          selectedFilters.remove(filter.key);
+                                        } else {
+                                          selectedFilters[filter.key] = value;
+                                        }
+                                      });
+                                    },
                                   ),
-                                  items: [
-                                    DropdownMenuItem(
-                                      value: '',
-                                      child: Text(filter.allLabel),
-                                    ),
-                                    ...filter.options.map(
-                                      (option) => DropdownMenuItem(
-                                        value: option.value,
-                                        child: Text(
-                                          option.title,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  onChanged: (value) {
-                                    setDialogState(() {
-                                      if (value == null || value.isEmpty) {
-                                        selectedFilters.remove(filter.key);
-                                      } else {
-                                        selectedFilters[filter.key] = value;
-                                      }
-                                    });
-                                  },
                                 ),
-                              ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      Expanded(
-                        child: ListView.builder(
-                          itemCount: filtered.length,
-                          itemBuilder: (context, index) {
-                            final option = filtered[index];
-                            final selected = option.value == widget.value;
-                            return ListTile(
-                              tileColor: _itemColor(context, index, selected),
-                              title: Text(
-                                option.title,
-                                textAlign: TextAlign.right,
-                              ),
-                              subtitle:
-                                  option.subtitle == null
-                                      ? null
-                                      : Text(
-                                        option.subtitle!,
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        const Divider(height: 1),
+                        Expanded(
+                          child: filtered.isEmpty
+                              ? const Center(
+                                  child: Text('گزینه‌ای پیدا نشد.'),
+                                )
+                              : ListView.builder(
+                                  itemCount: filtered.length,
+                                  itemBuilder: (context, index) {
+                                    final option = filtered[index];
+                                    final selected =
+                                        option.value == widget.value;
+                                    return ListTile(
+                                      tileColor: _itemColor(
+                                        context,
+                                        index,
+                                        selected,
+                                      ),
+                                      title: Text(
+                                        option.title,
                                         textAlign: TextAlign.right,
                                       ),
-                              selected: selected,
-                              onTap:
-                                  () => Navigator.pop(
-                                    dialogContext,
-                                    option.value,
-                                  ),
-                            );
-                          },
+                                      subtitle: option.subtitle == null
+                                          ? null
+                                          : Text(
+                                              option.subtitle!,
+                                              textAlign: TextAlign.right,
+                                            ),
+                                      selected: selected,
+                                      onTap: () => Navigator.pop(
+                                        dialogContext,
+                                        option.value,
+                                      ),
+                                    );
+                                  },
+                                ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -211,6 +227,124 @@ class _SearchableDropdownFormFieldState<T>
       field.didChange(result);
       widget.onChanged(result);
     }
+  }
+
+  Widget _buildFilterSelector(
+    BuildContext context, {
+    required SearchableDropdownFilter filter,
+    required String? value,
+    required ValueChanged<String?> onChanged,
+  }) {
+    final selectedOption = filter.options.where(
+      (option) => option.value == value,
+    );
+    final selectedTitle = selectedOption.isEmpty
+        ? filter.allLabel
+        : selectedOption.first.title;
+
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: filter.label,
+        border: const OutlineInputBorder(),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 10,
+        ),
+      ),
+      child: InkWell(
+        onTap: () async {
+          final screenSize = MediaQuery.sizeOf(context);
+          final dialogWidth = math
+              .min(620.0, screenSize.width - 48)
+              .toDouble();
+          final dialogHeight = math
+              .min(700.0, screenSize.height - 48)
+              .toDouble();
+          final selected = await showDialog<String>(
+            context: context,
+            builder: (filterContext) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: Dialog(
+                insetPadding: const EdgeInsets.all(24),
+                child: SizedBox(
+                  width: dialogWidth,
+                  height: dialogHeight,
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(
+                          filter.label,
+                          style: Theme.of(filterContext).textTheme.titleLarge,
+                          textAlign: TextAlign.right,
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          children: [
+                            _buildFilterOptionTile(
+                              filterContext,
+                              title: filter.allLabel,
+                              selected: value == null,
+                              onTap: () =>
+                                  Navigator.pop(filterContext, ''),
+                            ),
+                            for (final option in filter.options)
+                              _buildFilterOptionTile(
+                                filterContext,
+                                title: option.title,
+                                selected: option.value == value,
+                                onTap: () => Navigator.pop(
+                                  filterContext,
+                                  option.value,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+          if (selected != null) {
+            onChanged(selected.isEmpty ? null : selected);
+          }
+        },
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                selectedTitle,
+                textAlign: TextAlign.right,
+                softWrap: true,
+              ),
+            ),
+            const Icon(Icons.arrow_drop_down),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterOptionTile(
+    BuildContext context, {
+    required String title,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      selected: selected,
+      title: Text(
+        title,
+        textAlign: TextAlign.right,
+        softWrap: true,
+      ),
+      onTap: onTap,
+    );
   }
 
   @override
