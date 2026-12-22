@@ -277,9 +277,17 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
           if (normalizeDigits(jsonEncode(receipt)).toLowerCase().contains(
             normalizeDigits(query).toLowerCase(),
           )) {
+            final normalizedQuery = normalizeDigits(query.toLowerCase());
+            final receiptRows = receipt['rows'] as List? ?? const [];
+            final matchingRows = receiptRows.whereType<Map>().where((row) {
+              return normalizeDigits(jsonEncode(row).toLowerCase()).contains(
+                normalizedQuery,
+              );
+            }).toList();
             matches.add({
               'receipt': receipt,
               'work_item_title': workItem['title']?.toString() ?? '',
+              'search_query': matchingRows.isEmpty ? '' : query,
             });
           }
         }
@@ -1478,6 +1486,10 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                                           >,
                                                       title:
                                                           '${match['work_item_title']} | قبض ${match['receipt']['number']}',
+                                                      searchQuery:
+                                                          match['search_query']
+                                                              ?.toString() ??
+                                                          '',
                                                     ),
                                                 icon: const Icon(
                                                   Icons.receipt_long,
