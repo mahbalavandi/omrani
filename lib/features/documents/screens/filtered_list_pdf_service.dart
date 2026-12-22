@@ -296,7 +296,7 @@ class FilteredListPdfService {
           ],
         ),
       );
-      return pdf.save();
+      return await pdf.save();
     } finally {
       for (final font in fonts.values) {
         font.dispose();
