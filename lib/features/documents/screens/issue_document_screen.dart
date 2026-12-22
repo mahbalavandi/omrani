@@ -53,6 +53,8 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
   final _numberFormat = intl.NumberFormat('#,###');
 
   List<BudgetBalance> _liveBalances = [];
+  Map<int, int> _designIdByProject = {};
+  Map<int, String> _designTitleByProject = {};
   List<Map<String, dynamic>> _fiscalYears = [];
   List<Map<String, dynamic>> _persons = [];
   List<Map<String, dynamic>> _personAccounts = [];
@@ -209,7 +211,15 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
       }
 
       final personIdAtRequest = _selectedPersonId;
-      final balances = await service.getAllBudgetBalances();
+      final budgetRows = await service.getBudgetReportRows();
+      final balances = budgetRows.map(BudgetBalance.fromMap).toList();
+      final designIdsByProject = <int, int>{};
+      final designTitlesByProject = <int, String>{};
+      for (final row in budgetRows) {
+        final projectId = row['project_id'] as int;
+        designIdsByProject[projectId] = row['design_id'] as int;
+        designTitlesByProject[projectId] = row['design_title'].toString();
+      }
       final fiscalYears = await service.getFiscalYears();
       final persons = await service.getPersons();
       final workItems = personIdAtRequest == null
@@ -250,6 +260,8 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
           );
       setState(() {
         _liveBalances = balances;
+        _designIdByProject = designIdsByProject;
+        _designTitleByProject = designTitlesByProject;
         _fiscalYears = fiscalYears;
         _persons = persons;
         _personAccounts = accounts;
@@ -365,6 +377,82 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
     return (workItem['remaining_amount'] as num).toDouble() +
         (_originalWorkItemAmounts[workItemId] ?? 0) -
         pending;
+  }
+
+  List<SearchableDropdownFilter> _budgetPickerFilters() {
+    final designs = <String, String>{};
+    final projects = <String, String>{};
+    final resources = <String, String>{};
+    final fasls = <String, String>{};
+    final paymentTypes = <String, String>{};
+    for (final balance in _liveBalances) {
+      final designId = _designIdByProject[balance.projectId];
+      final designTitle = _designTitleByProject[balance.projectId];
+      if (designId != null && designTitle != null) {
+        designs[designId] = designTitle;
+      }
+      projects[balance.projectId.toString()] = balance.projectTitle;
+      resources[balance.resourceId.toString()] = balance.resourceTitle;
+      fasls[balance.faslId.toString()] = balance.faslTitle;
+      paymentTypes[balance.paymentTypeId.toString()] =
+          balance.paymentTypeTitle;
+    }
+
+    SearchableDropdownFilter filter({
+      required String key,
+      required String label,
+      required String allLabel,
+      required Map<String, String> values,
+    }) {
+      final entries = values.entries.toList()
+        ..sort((a, b) => a.value.compareTo(b.value));
+      return SearchableDropdownFilter(
+        key: key,
+        label: label,
+        allLabel: allLabel,
+        options: entries
+            .map(
+              (entry) => SearchableDropdownFilterOption(
+                value: entry.key,
+                title: entry.value,
+              ),
+            )
+            .toList(),
+      );
+    }
+
+    return [
+      filter(
+        key: 'design',
+        label: 'طرح',
+        allLabel: 'همه طرح‌ها',
+        values: designs,
+      ),
+      filter(
+        key: 'project',
+        label: 'پروژه',
+        allLabel: 'همه پروژه‌ها',
+        values: projects,
+      ),
+      filter(
+        key: 'resource',
+        label: 'منبع',
+        allLabel: 'همه منابع',
+        values: resources,
+      ),
+      filter(
+        key: 'fasl',
+        label: 'فصل',
+        allLabel: 'همه فصل‌ها',
+        values: fasls,
+      ),
+      filter(
+        key: 'paymentType',
+        label: 'نوع اعتبار/روش پرداخت',
+        allLabel: 'همه انواع',
+        values: paymentTypes,
+      ),
+    ];
   }
 
   Future<void> _selectPerson(int? personId) async {
@@ -1253,6 +1341,61 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
     final selectedWork = _workItems.where(
       (work) => work['work_item_id'] == item.workItemId,
     );
+    final workItemPicker = SearchableDropdownFormField<int>(
+      labelText: 'خدمات/خرید و شخص دریافت‌کننده',
+      value: selectedWork.isEmpty ? null : item.workItemId,
+      options: _workItems.map((work) {
+        final due = (work['remaining_amount'] as num).toDouble();
+        return SearchableDropdownOption<int>(
+          value: work['work_item_id'] as int,
+          title: work['title'].toString(),
+          subtitle:
+              'واحد: ${work['operating_unit'] ?? 'تعیین‌نشده'}'
+              '${work['unit_manager_name'] == null ? '' : ' | مدیر: ${work['unit_manager_name']}'}'
+              ' | مانده: ${_numberFormat.format(due)} ریال',
+        );
+      }).toList(),
+      onChanged: (value) {
+        setState(() {
+          _items[index] = DocumentItemInput(
+            projectId: item.projectId,
+            resourceId: item.resourceId,
+            faslId: item.faslId,
+            paymentTypeId: item.paymentTypeId,
+            workItemId: value,
+            amount: 0,
+          );
+          _syncAutomaticUnitSigner();
+          _updateDescriptionFromWorkItems();
+        });
+      },
+      validator: (value) =>
+          value == null ? 'خدمات/خرید را انتخاب کنید.' : null,
+      alternatingItemColors: true,
+    );
+    final workItemRemaining = selectedWork.isEmpty
+        ? null
+        : _getWorkItemRemaining(item.workItemId!);
+    final workItemRemainingField = InputDecorator(
+      decoration: const InputDecoration(
+        labelText: 'مانده خدمات/خرید (ریال)',
+        border: OutlineInputBorder(),
+      ),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          workItemRemaining == null
+              ? 'پس از انتخاب نمایش داده می‌شود'
+              : _numberFormat.format(workItemRemaining),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: workItemRemaining != null && workItemRemaining < 0
+                ? Colors.red
+                : Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+      ),
+    );
     return Card(
       key: ValueKey(item),
       margin: const EdgeInsets.only(bottom: 10),
@@ -1260,41 +1403,33 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
         padding: const EdgeInsets.all(10),
         child: Column(
           children: [
-            SearchableDropdownFormField<int>(
-              labelText: 'خدمات/خرید و شخص دریافت‌کننده',
-              value: selectedWork.isEmpty ? null : item.workItemId,
-              options: _workItems.map((work) {
-                final due = (work['remaining_amount'] as num).toDouble();
-                return SearchableDropdownOption<int>(
-                  value: work['work_item_id'] as int,
-                  title: work['title'].toString(),
-                  subtitle:
-                      'واحد: ${work['operating_unit'] ?? 'تعیین‌نشده'}'
-                      '${work['unit_manager_name'] == null ? '' : ' | مدیر: ${work['unit_manager_name']}'}'
-                      ' | مانده: ${_numberFormat.format(due)} ریال',
-                );
-              }).toList(),
-              onChanged: (value) {
-                setState(() {
-                  _items[index] = DocumentItemInput(
-                    projectId: item.projectId,
-                    resourceId: item.resourceId,
-                    faslId: item.faslId,
-                    paymentTypeId: item.paymentTypeId,
-                    workItemId: value,
-                    amount: 0,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 620) {
+                  return Column(
+                    children: [
+                      workItemPicker,
+                      const SizedBox(height: 8),
+                      workItemRemainingField,
+                    ],
                   );
-                  _syncAutomaticUnitSigner();
-                  _updateDescriptionFromWorkItems();
-                });
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: workItemPicker),
+                    const SizedBox(width: 8),
+                    SizedBox(width: 210, child: workItemRemainingField),
+                  ],
+                );
               },
-              validator: (value) =>
-                  value == null ? 'خدمات/خرید را انتخاب کنید.' : null,
             ),
             const SizedBox(height: 8),
             SearchableDropdownFormField<BudgetBalance>(
               labelText: 'محل اعتبار (پروژه/منبع/فصل/نوع پرداخت)',
               value: selectedBalance.isEmpty ? null : selectedBalance.first,
+              filters: _budgetPickerFilters(),
+              alternatingItemColors: true,
               options: _liveBalances.map((balance) {
                 final compact = MediaQuery.sizeOf(context).width < 600;
                 final projectTitle =
@@ -1309,10 +1444,18 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
                     compact && (balance.faslShortTitle?.isNotEmpty ?? false)
                     ? balance.faslShortTitle!
                     : balance.faslTitle;
+                final designId = _designIdByProject[balance.projectId];
                 return SearchableDropdownOption<BudgetBalance>(
                   value: balance,
                   title:
                       '$projectTitle | $resourceTitle | $faslTitle (${balance.paymentTypeTitle})',
+                  filterValues: {
+                    if (designId != null) 'design': designId.toString(),
+                    'project': balance.projectId.toString(),
+                    'resource': balance.resourceId.toString(),
+                    'fasl': balance.faslId.toString(),
+                    'paymentType': balance.paymentTypeId.toString(),
+                  },
                 );
               }).toList(),
               onChanged: (value) {
