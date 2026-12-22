@@ -1288,6 +1288,7 @@ class DatabaseService {
         COALESCE(di.work_item_title, wi.title) AS work_item_title,
         COALESCE(di.work_description, wi.description) AS work_description,
         COALESCE(di.work_total_amount, wi.total_amount) AS work_total_amount,
+        wi.details_json AS work_item_details_json,
         COALESCE(
           di.work_paid_before_amount,
           (

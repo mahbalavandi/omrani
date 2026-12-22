@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' as intl;
@@ -530,19 +531,20 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
         1: FlexColumnWidth(2.1),
         2: FlexColumnWidth(0.85),
         3: FlexColumnWidth(1.3),
+        4: FlexColumnWidth(0.65),
       },
       border: TableBorder(
         horizontalInside: BorderSide(color: colorScheme.outlineVariant),
         bottom: BorderSide(color: colorScheme.outlineVariant),
       ),
       children: [
-        for (final row in values)
+        for (var index = 0; index < values.length; index++)
           TableRow(
             decoration: isHeader
                 ? BoxDecoration(color: colorScheme.surfaceContainerHighest)
                 : null,
             children: [
-              for (final value in row)
+              for (final value in values[index])
                 Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(
@@ -556,10 +558,417 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                         : Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                child: isHeader
+                    ? Text(
+                        'جزئیات',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      )
+                    : IconButton(
+                        tooltip: 'نمایش جزئیات خدمات/خرید',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () =>
+                            _showDocumentWorkItemDetails(rows[index]),
+                        icon: const Icon(Icons.visibility_outlined),
+                      ),
+              ),
             ],
           ),
       ],
     );
+  }
+
+  double _detailAmount(dynamic value) {
+    if (value is num) return value.toDouble();
+    return parseCurrencyAmount(value?.toString() ?? '') ?? 0;
+  }
+
+  double _purchaseRowBase(Map<String, dynamic> row) {
+    final storedAmount = row['amount'];
+    if (storedAmount != null) return _detailAmount(storedAmount);
+    return _detailAmount(row['quantity']) * _detailAmount(row['unit_rate']);
+  }
+
+  double _detailRowTotal(Map<String, dynamic> row) =>
+      _detailAmount(row['amount']) +
+      _detailAmount(row['vat_amount']) +
+      _detailAmount(row['charges_amount']) -
+      _detailAmount(row['discount_amount']);
+
+  double _purchaseDetailRowTotal(Map<String, dynamic> row) =>
+      _purchaseRowBase(row) +
+      _detailAmount(row['vat_amount']) +
+      _detailAmount(row['charges_amount']) -
+      _detailAmount(row['discount_amount']);
+
+  Widget _multilineDetailsTable(
+    BuildContext context, {
+    required List<String> headers,
+    required List<List<String>> rows,
+    required Map<int, TableColumnWidth> columnWidths,
+    bool headerOnly = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final tableRows = headerOnly ? [headers] : rows;
+    return Table(
+      columnWidths: columnWidths,
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      border: TableBorder(
+        horizontalInside: BorderSide(color: colors.outlineVariant),
+        bottom: BorderSide(color: colors.outlineVariant),
+      ),
+      children: [
+        for (var rowIndex = 0; rowIndex < tableRows.length; rowIndex++)
+          TableRow(
+            decoration: BoxDecoration(
+              color: headerOnly
+                  ? colors.surfaceContainerHighest
+                  : rowIndex.isEven
+                  ? colors.surfaceContainerLow
+                  : colors.surface,
+            ),
+            children: [
+              for (final value in tableRows[rowIndex])
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    value,
+                    softWrap: true,
+                    textAlign: TextAlign.right,
+                    style: headerOnly
+                        ? Theme.of(context).textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          )
+                        : Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Future<void> _showDocumentWorkItemDetails(
+    Map<String, dynamic> item,
+  ) async {
+    final rawDetails = item['work_item_details_json']?.toString();
+    try {
+      final kind = WorkItemDetails.kindFromJson(rawDetails);
+      if (kind == WorkItemKind.service) {
+        final rows = WorkItemDetails.serviceRowsFromJson(rawDetails);
+        final tableRows = [
+          for (var index = 0; index < rows.length; index++)
+            [
+              '${index + 1}',
+              rows[index]['title']?.toString() ?? '—',
+              [
+                'مبلغ پایه: ${_amountFormat.format(_detailAmount(rows[index]['amount']))}',
+                'مالیات: ${_amountFormat.format(_detailAmount(rows[index]['vat_amount']))}',
+                'عوارض: ${_amountFormat.format(_detailAmount(rows[index]['charges_amount']))}',
+                'تخفیف: ${_amountFormat.format(_detailAmount(rows[index]['discount_amount']))}',
+              ].join('\n'),
+              _amountFormat.format(_detailRowTotal(rows[index])),
+            ],
+        ];
+        final total = rows.fold<double>(
+          0,
+          (sum, row) => sum + _detailRowTotal(row),
+        );
+        final screenSize = MediaQuery.sizeOf(context);
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              title: Text('جزئیات خدمات: ${item['work_item_title'] ?? ''}'),
+              content: SizedBox(
+                width: math.min(screenSize.width * 0.9, 1000.0).toDouble(),
+                height: math.min(screenSize.height * 0.65, 560.0).toDouble(),
+                child: Column(
+                  children: [
+                    _multilineDetailsTable(
+                      dialogContext,
+                      headers: const [
+                        'ردیف',
+                        'شرح خدمت',
+                        'جزئیات مبالغ (ریال)',
+                        'جمع کل ردیف (ریال)',
+                      ],
+                      rows: const [],
+                      columnWidths: const {
+                        0: FlexColumnWidth(0.45),
+                        1: FlexColumnWidth(1.5),
+                        2: FlexColumnWidth(1.8),
+                        3: FlexColumnWidth(1.0),
+                      },
+                      headerOnly: true,
+                    ),
+                    Expanded(
+                      child: rows.isEmpty
+                          ? const Center(
+                              child: Text('جزئیاتی برای نمایش وجود ندارد.'),
+                            )
+                          : SingleChildScrollView(
+                              child: _multilineDetailsTable(
+                                dialogContext,
+                                headers: const [],
+                                rows: tableRows,
+                                columnWidths: const {
+                                  0: FlexColumnWidth(0.45),
+                                  1: FlexColumnWidth(1.5),
+                                  2: FlexColumnWidth(1.8),
+                                  3: FlexColumnWidth(1.0),
+                                },
+                              ),
+                            ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          'جمع کل خدمات: ${_amountFormat.format(total)} ریال',
+                          style: Theme.of(dialogContext)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('بستن'),
+                ),
+              ],
+            ),
+          ),
+        );
+        return;
+      }
+
+      final receipts = WorkItemDetails.purchaseReceiptsFromJson(rawDetails);
+      await _showPurchaseWorkItemDetails(item, receipts);
+    } on FormatException catch (error) {
+      _showMessage('خواندن جزئیات خدمات/خرید ناموفق بود: $error', isError: true);
+    } catch (error) {
+      _showMessage('نمایش جزئیات خدمات/خرید ناموفق بود: $error', isError: true);
+    }
+  }
+
+  Future<void> _showPurchaseWorkItemDetails(
+    Map<String, dynamic> item,
+    List<Map<String, dynamic>> receipts,
+  ) async {
+    if (receipts.isEmpty) {
+      _showMessage('برای این خرید قبضی ثبت نشده است.');
+      return;
+    }
+    final screenSize = MediaQuery.sizeOf(context);
+    final searchController = TextEditingController();
+    var selectedReceiptIndex = 0;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: StatefulBuilder(
+            builder: (context, setDialogState) {
+              final selectedReceipt = receipts[selectedReceiptIndex];
+              final allRows = (selectedReceipt['rows'] as List? ?? const [])
+                  .whereType<Map>()
+                  .map((row) => Map<String, dynamic>.from(row))
+                  .toList();
+              final query = normalizeDigits(
+                searchController.text.trim().toLowerCase(),
+              );
+              final visibleRows = allRows.where((row) {
+                if (query.isEmpty) return true;
+                return normalizeDigits(jsonEncode(row).toLowerCase())
+                    .contains(query);
+              }).toList();
+              final tableRows = [
+                for (var index = 0; index < visibleRows.length; index++)
+                  [
+                    '${index + 1}',
+                    [
+                      visibleRows[index]['name']?.toString() ?? '—',
+                      if ((visibleRows[index]['code']?.toString().trim() ??
+                              '')
+                          .isNotEmpty)
+                        'کد: ${visibleRows[index]['code']}',
+                    ].join('\n'),
+                    [
+                      'مقدار: ${visibleRows[index]['quantity'] ?? '—'}',
+                      'واحد: ${visibleRows[index]['unit'] ?? '—'}',
+                      if ((visibleRows[index]['unit_code']
+                                  ?.toString()
+                                  .trim() ??
+                              '')
+                          .isNotEmpty)
+                        'کد واحد: ${visibleRows[index]['unit_code']}',
+                    ].join('\n'),
+                    [
+                      'نرخ واحد: ${_amountFormat.format(_detailAmount(visibleRows[index]['unit_rate']))}',
+                      'مبلغ پایه: ${_amountFormat.format(_purchaseRowBase(visibleRows[index]))}',
+                      'مالیات: ${_amountFormat.format(_detailAmount(visibleRows[index]['vat_amount']))}',
+                      'عوارض: ${_amountFormat.format(_detailAmount(visibleRows[index]['charges_amount']))}',
+                      'تخفیف: ${_amountFormat.format(_detailAmount(visibleRows[index]['discount_amount']))}',
+                    ].join('\n'),
+                    _amountFormat.format(
+                      _purchaseDetailRowTotal(visibleRows[index]),
+                    ),
+                  ],
+              ];
+              final detailTable = Column(
+                children: [
+                  Text(
+                    'اقلام قبض ${selectedReceipt['number']?.toString().trim().isNotEmpty == true ? selectedReceipt['number'] : 'بدون شماره'}'
+                    '${selectedReceipt['date']?.toString().trim().isNotEmpty == true ? ' | تاریخ: ${selectedReceipt['date']}' : ''}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: searchController,
+                    textAlign: TextAlign.right,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.search),
+                      labelText: 'جستجو در اقلام قبض',
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  _multilineDetailsTable(
+                    context,
+                    headers: const [
+                      'ردیف',
+                      'نام و کد جنس',
+                      'مقدار و واحد',
+                      'جزئیات مبالغ (ریال)',
+                      'جمع کل ردیف (ریال)',
+                    ],
+                    rows: const [],
+                    columnWidths: const {
+                      0: FlexColumnWidth(0.4),
+                      1: FlexColumnWidth(1.2),
+                      2: FlexColumnWidth(1.0),
+                      3: FlexColumnWidth(1.6),
+                      4: FlexColumnWidth(1.0),
+                    },
+                    headerOnly: true,
+                  ),
+                  Expanded(
+                    child: visibleRows.isEmpty
+                        ? const Center(
+                            child: Text('قلمی با عبارت جستجو‌شده پیدا نشد.'),
+                          )
+                        : SingleChildScrollView(
+                            child: _multilineDetailsTable(
+                              context,
+                              headers: const [],
+                              rows: tableRows,
+                              columnWidths: const {
+                                0: FlexColumnWidth(0.4),
+                                1: FlexColumnWidth(1.2),
+                                2: FlexColumnWidth(1.0),
+                                3: FlexColumnWidth(1.6),
+                                4: FlexColumnWidth(1.0),
+                              },
+                            ),
+                          ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'جمع کل قبض: ${_amountFormat.format(allRows.fold<double>(0, (sum, row) => sum + _purchaseDetailRowTotal(row)))} ریال',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+              final receiptPicker = ListView.builder(
+                itemCount: receipts.length,
+                itemBuilder: (context, index) {
+                  final receipt = receipts[index];
+                  final number = receipt['number']?.toString().trim();
+                  final date = receipt['date']?.toString().trim();
+                  return ListTile(
+                    dense: true,
+                    selected: index == selectedReceiptIndex,
+                    title: Text(
+                      'قبض ${index + 1} - ${number?.isNotEmpty == true ? number : 'بدون شماره'}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      date?.isNotEmpty == true ? 'تاریخ: $date' : 'بدون تاریخ',
+                    ),
+                    onTap: () => setDialogState(() {
+                      selectedReceiptIndex = index;
+                      searchController.clear();
+                    }),
+                  );
+                },
+              );
+              return AlertDialog(
+                title: Text('جزئیات خرید: ${item['work_item_title'] ?? ''}'),
+                content: SizedBox(
+                  width: math.min(screenSize.width * 0.92, 1200.0).toDouble(),
+                  height: math.min(screenSize.height * 0.68, 600.0).toDouble(),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth < 620) {
+                        return Column(
+                          children: [
+                            SizedBox(
+                              height: 100,
+                              child: receiptPicker,
+                            ),
+                            const Divider(height: 8),
+                            Expanded(child: detailTable),
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          SizedBox(width: 230, child: receiptPicker),
+                          const VerticalDivider(width: 12),
+                          Expanded(child: detailTable),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('بستن'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    } finally {
+      searchController.dispose();
+    }
   }
 
   void _showMessage(String message, {bool isError = false}) {
