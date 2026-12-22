@@ -9,6 +9,7 @@ import 'package:tankhah/core/utils/currency_formatter.dart';
 import 'package:tankhah/core/utils/configured_persian_date_picker.dart';
 import 'package:tankhah/core/utils/pdf_export.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
+import 'package:tankhah/core/widgets/searchable_dropdown.dart';
 import 'package:tankhah/features/documents/screens/document_pdf_service.dart';
 import 'package:tankhah/features/documents/screens/issue_document_screen.dart';
 import 'package:tankhah/features/documents/widgets/purchase_receipt_summary_dialog.dart';
@@ -29,6 +30,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
   List<Map<String, dynamic>> _documents = [];
   int? _filterFiscalYearId;
   int? _filterUnitSignerId;
+  int? _filterPersonId;
   String? _filterPaymentStatus;
   WorkItemKind? _filterWorkItemKind;
   bool _isLoading = true;
@@ -1012,6 +1014,20 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
     return result;
   }
 
+  List<Map<String, dynamic>> get _personFilterOptions {
+    final options = <int, Map<String, dynamic>>{};
+    for (final document in _documents) {
+      final id = document['person_id'];
+      if (id is int) options[id] = document;
+    }
+    return options.values.toList()
+      ..sort(
+        (a, b) => (a['person_name']?.toString() ?? '').compareTo(
+          b['person_name']?.toString() ?? '',
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _searchController.text.trim().toLowerCase();
@@ -1028,6 +1044,9 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                 workItem is Map<String, dynamic> &&
                 workItem['unit_signer_id'] == _filterUnitSignerId,
           )) {
+        return false;
+      }
+      if (_filterPersonId != null && document['person_id'] != _filterPersonId) {
         return false;
       }
       if (_filterWorkItemKind != null &&
@@ -1211,6 +1230,32 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                 ],
                                 onChanged: (value) => setState(
                                   () => _filterUnitSignerId = value,
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: fieldWidth(220),
+                              child: SearchableDropdownFormField<int>(
+                                labelText: 'فیلتر ذینفع',
+                                value: _filterPersonId ?? 0,
+                                options: [
+                                  const SearchableDropdownOption<int>(
+                                    value: 0,
+                                    title: 'همه ذینفعان',
+                                  ),
+                                  for (final person in _personFilterOptions)
+                                    SearchableDropdownOption<int>(
+                                      value: person['person_id'] as int,
+                                      title: person['person_name'].toString(),
+                                      subtitle:
+                                          person['national_id']?.toString(),
+                                    ),
+                                ],
+                                alternatingItemColors: true,
+                                onChanged: (value) => setState(
+                                  () => _filterPersonId = value == 0
+                                      ? null
+                                      : value,
                                 ),
                               ),
                             ),
