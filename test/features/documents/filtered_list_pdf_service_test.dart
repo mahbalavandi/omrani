@@ -79,6 +79,43 @@ void main() {
     );
   });
 
+  test('uses separate list titles and falls back for blank titles', () {
+    expect(
+      FilteredListPdfService.selectedTitle(
+        const {
+          FilteredListPdfService.documentsTitleSettingKey: 'گزارش اسناد',
+        },
+        'documents',
+      ),
+      'گزارش اسناد',
+    );
+    expect(
+      FilteredListPdfService.selectedTitle(
+        const {FilteredListPdfService.workItemsTitleSettingKey: '  '},
+        'work_items',
+      ),
+      'فهرست خدمات و خریدها',
+    );
+  });
+
+  test('selects portrait or landscape page format independently per list', () {
+    const settings = {
+      FilteredListPdfService.documentsOrientationSettingKey: 'portrait',
+      FilteredListPdfService.workItemsOrientationSettingKey: 'landscape',
+    };
+    final documentFormat = FilteredListPdfService.pageFormat(
+      settings,
+      'documents',
+    );
+    final workItemFormat = FilteredListPdfService.pageFormat(
+      settings,
+      'work_items',
+    );
+
+    expect(documentFormat.height, greaterThan(documentFormat.width));
+    expect(workItemFormat.width, greaterThan(workItemFormat.height));
+  });
+
   test('keeps shaped fonts alive until the PDF bytes are generated', () async {
     final bytes = await FilteredListPdfService.buildListPdf(
       listKey: 'documents',

@@ -27,6 +27,13 @@ class FilteredListPdfService {
   static const workItemsSettingKey = 'print.work_items.fields';
   static const documentsPaperSizeSettingKey = 'print.documents.paper_size';
   static const workItemsPaperSizeSettingKey = 'print.work_items.paper_size';
+  static const documentsTitleSettingKey = 'print.documents.title';
+  static const workItemsTitleSettingKey = 'print.work_items.title';
+  static const documentsOrientationSettingKey = 'print.documents.orientation';
+  static const workItemsOrientationSettingKey = 'print.work_items.orientation';
+
+  static const portraitOrientation = 'portrait';
+  static const landscapeOrientation = 'landscape';
 
   static const documentFields = <FilteredListPrintField>[
     FilteredListPrintField(key: 'document_number', title: 'شماره سند'),
@@ -117,6 +124,69 @@ class FilteredListPdfService {
     };
   }
 
+  static String titleSettingKeyFor(String listKey) {
+    return switch (listKey) {
+      'documents' => documentsTitleSettingKey,
+      'work_items' => workItemsTitleSettingKey,
+      _ => throw ArgumentError.value(
+        listKey,
+        'listKey',
+        'فهرست چاپ ناشناخته است.',
+      ),
+    };
+  }
+
+  static String orientationSettingKeyFor(String listKey) {
+    return switch (listKey) {
+      'documents' => documentsOrientationSettingKey,
+      'work_items' => workItemsOrientationSettingKey,
+      _ => throw ArgumentError.value(
+        listKey,
+        'listKey',
+        'فهرست چاپ ناشناخته است.',
+      ),
+    };
+  }
+
+  static String defaultTitleFor(String listKey) {
+    return switch (listKey) {
+      'documents' => 'فهرست اسناد صادرشده',
+      'work_items' => 'فهرست خدمات و خریدها',
+      _ => throw ArgumentError.value(
+        listKey,
+        'listKey',
+        'فهرست چاپ ناشناخته است.',
+      ),
+    };
+  }
+
+  static String selectedTitle(Map<String, String> settings, String listKey) {
+    final title = settings[titleSettingKeyFor(listKey)]?.trim();
+    return title == null || title.isEmpty ? defaultTitleFor(listKey) : title;
+  }
+
+  static String selectedOrientation(
+    Map<String, String> settings,
+    String listKey,
+  ) {
+    final orientation = settings[orientationSettingKeyFor(listKey)];
+    return orientation == portraitOrientation
+        ? portraitOrientation
+        : landscapeOrientation;
+  }
+
+  static PdfPageFormat pageFormat(
+    Map<String, String> settings,
+    String listKey,
+  ) {
+    final format = DocumentPdfService.pageFormatForKey(
+      selectedPaperSize(settings, listKey),
+    );
+    return selectedOrientation(settings, listKey) == portraitOrientation
+        ? format.portrait
+        : format.landscape;
+  }
+
   static String selectedPaperSize(
     Map<String, String> settings,
     String listKey,
@@ -155,7 +225,6 @@ class FilteredListPdfService {
     required Map<String, String> settings,
   }) => _printList(
     listKey: 'documents',
-    title: 'فهرست اسناد صادرشده',
     rows: rows,
     settings: settings,
   );
@@ -165,28 +234,24 @@ class FilteredListPdfService {
     required Map<String, String> settings,
   }) => _printList(
     listKey: 'work_items',
-    title: 'فهرست خدمات و خریدها',
     rows: rows,
     settings: settings,
   );
 
   static Future<void> _printList({
     required String listKey,
-    required String title,
     required List<Map<String, dynamic>> rows,
     required Map<String, String> settings,
   }) async {
     final config = {...DatabaseService.defaultAppSettings, ...settings};
     final fieldKeys = selectedFieldKeys(config, listKey);
-    final paperSize = selectedPaperSize(config, listKey);
     if (fieldKeys.isEmpty) {
       throw StateError('برای چاپ، دست‌کم یک فیلد را در تنظیمات انتخاب کنید.');
     }
-    config[paperSizeSettingKeyFor(listKey)] = paperSize;
 
     final bytes = await buildListPdf(
       listKey: listKey,
-      title: title,
+      title: selectedTitle(config, listKey),
       rows: rows,
       fieldKeys: fieldKeys,
       settings: config,
@@ -196,7 +261,7 @@ class FilteredListPdfService {
         : 'فهرست-خدمات-و-خریدها.pdf';
     await Printing.layoutPdf(
       name: fileName,
-      format: DocumentPdfService.pageFormatForKey(paperSize).landscape,
+      format: pageFormat(config, listKey),
       onLayout: (_) async => bytes,
     );
   }
@@ -272,9 +337,7 @@ class FilteredListPdfService {
       final pdf = pw.Document();
       pdf.addPage(
         pw.MultiPage(
-          pageFormat: DocumentPdfService.pageFormatForKey(
-            selectedPaperSize(config, request.listKey),
-          ).landscape,
+          pageFormat: pageFormat(config, request.listKey),
           margin: const pw.EdgeInsets.all(24),
           theme: pw.ThemeData.withFont(
             base: bodyFont.pdfFont,
