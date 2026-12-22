@@ -29,6 +29,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
   int? _filterFiscalYearId;
   int? _filterUnitSignerId;
   String? _filterPaymentStatus;
+  WorkItemKind? _filterWorkItemKind;
   bool _isLoading = true;
 
   @override
@@ -288,6 +289,25 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
     return matches;
   }
 
+  bool _hasWorkItemKind(
+    List<dynamic> workItems,
+    WorkItemKind kind,
+  ) {
+    for (final item in workItems.whereType<Map>()) {
+      try {
+        if (WorkItemDetails.kindFromJson(
+              item['details_json']?.toString(),
+            ) ==
+            kind) {
+          return true;
+        }
+      } on FormatException {
+        continue;
+      }
+    }
+    return false;
+  }
+
   bool _hasPaymentDetails(Map<String, dynamic> document) =>
       (document['payment_tracking_code']?.toString().trim().isNotEmpty ??
           false) ||
@@ -319,7 +339,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
       final items = (data['items'] as List).cast<Map<String, dynamic>>();
       final amount = (details['total_amount'] as num).toDouble();
       final screenSize = MediaQuery.sizeOf(context);
-      final action = await showDialog<String>(
+      await showDialog<void>(
         context: context,
         builder: (dialogContext) => Directionality(
           textDirection: TextDirection.rtl,
@@ -332,122 +352,118 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
               height: screenSize.height * 0.65 > 560
                   ? 560
                   : screenSize.height * 0.65,
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        columns: const [
-                          DataColumn(label: Text('مشخصه')),
-                          DataColumn(label: Text('مقدار')),
-                        ],
-                        rows: [
-                          _documentDetailRow(
-                            'ذینفع',
-                            details['person_name']?.toString() ?? '—',
-                          ),
-                          _documentDetailRow(
-                            'سال مالی و تاریخ',
-                            '${details['fiscal_year_title'] ?? '—'} | ${details['document_date'] ?? '—'}',
-                          ),
-                          _documentDetailRow(
-                            'شماره سند حسابداری',
-                            details['accounting_document_number']
-                                    ?.toString()
-                                    .trim()
-                                    .isNotEmpty ==
-                                true
-                                ? details['accounting_document_number']
-                                      .toString()
-                                : '—',
-                          ),
-                          _documentDetailRow(
-                            'مبلغ کل',
-                            '${_amountFormat.format(amount)} ریال',
-                          ),
-                          _documentDetailRow(
-                            'شرح سند',
-                            details['description']?.toString() ?? '—',
-                          ),
-                          _documentDetailRow(
-                            'کد رهگیری پرداخت',
-                            details['payment_tracking_code']
-                                    ?.toString()
-                                    .trim()
-                                    .isNotEmpty ==
-                                true
-                                ? details['payment_tracking_code'].toString()
-                                : '—',
-                          ),
-                          _documentDetailRow(
-                            'تاریخ پرداخت',
-                            details['payment_date']?.toString() ?? '—',
-                          ),
-                          _documentDetailRow(
-                            'توضیحات پرداخت',
-                            details['payment_notes']?.toString() ?? '—',
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'ردیف‌های سند',
-                      style: Theme.of(dialogContext).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    if (items.isEmpty)
-                      const Text('ردیفی برای نمایش وجود ندارد.')
-                    else
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: DataTable(
-                          columns: const [
-                            DataColumn(label: Text('خدمات/خرید')),
-                            DataColumn(label: Text('طرح / پروژه')),
-                            DataColumn(label: Text('منبع / فصل / نوع پرداخت')),
-                            DataColumn(label: Text('مبلغ (ریال)')),
-                            DataColumn(label: Text('شرح ردیف')),
-                          ],
-                          rows: [
-                            for (final item in items)
-                              DataRow(
-                                cells: [
-                                  DataCell(
-                                    Text(
-                                      item['work_item_title']?.toString() ??
-                                          '—',
-                                    ),
-                                  ),
-                                  DataCell(
-                                    Text(
-                                      '${item['design_title'] ?? '—'} / ${item['project_title'] ?? '—'}',
-                                    ),
-                                  ),
-                                  DataCell(
-                                    Text(
-                                      '${item['resource_title'] ?? '—'} / ${item['fasl_title'] ?? '—'} / ${item['payment_type_title'] ?? '—'}',
-                                    ),
-                                  ),
-                                  DataCell(
-                                    Text(
-                                      _amountFormat.format(
-                                        (item['amount'] as num).toDouble(),
-                                      ),
-                                    ),
-                                  ),
-                                  DataCell(
-                                    Text(item['description']?.toString() ?? ''),
-                                  ),
-                                ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Card(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Wrap(
+                            spacing: 16,
+                            runSpacing: 4,
+                            children: [
+                              _documentSummaryField(
+                                'ذینفع',
+                                details['person_name']?.toString(),
                               ),
+                              _documentSummaryField(
+                                'سال مالی',
+                                details['fiscal_year_title']?.toString(),
+                              ),
+                              _documentSummaryField(
+                                'تاریخ',
+                                details['document_date']?.toString(),
+                              ),
+                              _documentSummaryField(
+                                'جمع کل',
+                                '${_amountFormat.format(amount)} ریال',
+                              ),
+                              _documentSummaryField(
+                                'شماره حسابداری',
+                                details['accounting_document_number']
+                                    ?.toString(),
+                              ),
+                            ],
+                          ),
+                          if ((details['description']?.toString().trim() ??
+                                  '')
+                              .isNotEmpty ||
+                              (details['payment_tracking_code']
+                                          ?.toString()
+                                          .trim() ??
+                                      '')
+                                  .isNotEmpty ||
+                              (details['payment_date']?.toString().trim() ??
+                                      '')
+                                  .isNotEmpty ||
+                              (details['payment_notes']?.toString().trim() ??
+                                      '')
+                                  .isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              [
+                                if ((details['description']
+                                            ?.toString()
+                                            .trim() ??
+                                        '')
+                                    .isNotEmpty)
+                                  'شرح: ${details['description']}',
+                                if ((details['payment_tracking_code']
+                                            ?.toString()
+                                            .trim() ??
+                                        '')
+                                    .isNotEmpty)
+                                  'کد رهگیری: ${details['payment_tracking_code']}',
+                                if ((details['payment_date']
+                                            ?.toString()
+                                            .trim() ??
+                                        '')
+                                    .isNotEmpty)
+                                  'تاریخ پرداخت: ${details['payment_date']}',
+                                if ((details['payment_notes']
+                                            ?.toString()
+                                            .trim() ??
+                                        '')
+                                    .isNotEmpty)
+                                  'توضیحات پرداخت: ${details['payment_notes']}',
+                              ].join(' | '),
+                              softWrap: true,
+                              style: Theme.of(dialogContext).textTheme.bodySmall,
+                            ),
                           ],
-                        ),
+                        ],
                       ),
-                  ],
-                ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'ردیف‌های سند',
+                    style: Theme.of(dialogContext).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  _documentItemsTable(
+                    context: dialogContext,
+                    rows: const [],
+                    isHeader: true,
+                  ),
+                  const SizedBox(height: 2),
+                  Expanded(
+                    child: items.isEmpty
+                        ? const Center(
+                            child: Text('ردیفی برای نمایش وجود ندارد.'),
+                          )
+                        : SingleChildScrollView(
+                            child: _documentItemsTable(
+                              context: dialogContext,
+                              rows: items,
+                            ),
+                          ),
+                  ),
+                ],
               ),
             ),
             actions: [
@@ -455,41 +471,94 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                 onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('بستن'),
               ),
-              TextButton.icon(
-                onPressed: () => Navigator.pop(dialogContext, 'payment'),
-                icon: const Icon(Icons.fact_check_outlined),
-                label: const Text('اطلاعات پرداخت'),
-              ),
-              TextButton.icon(
-                onPressed: () => Navigator.pop(dialogContext, 'delete'),
-                icon: const Icon(Icons.delete_outline, color: Colors.red),
-                label: const Text('حذف'),
-              ),
-              FilledButton.icon(
-                onPressed: () => Navigator.pop(dialogContext, 'edit'),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('ویرایش'),
-              ),
             ],
           ),
         ),
       );
-      if (!mounted) return;
-      if (action == 'edit') {
-        await _editDocument(document);
-      } else if (action == 'payment') {
-        await _editPaymentDetails(document);
-      } else if (action == 'delete') {
-        await _deleteDocument(document);
-      }
     } catch (error) {
       _showMessage('نمایش جزئیات سند ناموفق بود: $error', isError: true);
     }
   }
 
-  DataRow _documentDetailRow(String label, String value) => DataRow(
-    cells: [DataCell(Text(label)), DataCell(Text(value.isEmpty ? '—' : value))],
-  );
+  Widget _documentSummaryField(String label, String? rawValue) {
+    final value = rawValue?.trim();
+    return Text.rich(
+      TextSpan(
+        style: Theme.of(context).textTheme.bodySmall,
+        children: [
+          TextSpan(
+            text: '$label: ',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          TextSpan(text: value == null || value.isEmpty ? '—' : value),
+        ],
+      ),
+      softWrap: true,
+    );
+  }
+
+  Widget _documentItemsTable({
+    required BuildContext context,
+    required List<Map<String, dynamic>> rows,
+    bool isHeader = false,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final values = isHeader
+        ? const [
+            'خدمات/خرید',
+            'طرح / پروژه / منبع / فصل / روش پرداخت',
+            'مبلغ (ریال)',
+            'شرح ردیف',
+          ]
+        : rows.map((item) {
+            return [
+              item['work_item_title']?.toString() ?? '—',
+              '${item['design_title'] ?? '—'} / ${item['project_title'] ?? '—'} / '
+                  '${item['resource_title'] ?? '—'} / ${item['fasl_title'] ?? '—'} / '
+                  '${item['payment_type_title'] ?? '—'}',
+              _amountFormat.format((item['amount'] as num).toDouble()),
+              item['description']?.toString().trim().isNotEmpty == true
+                  ? item['description'].toString()
+                  : '—',
+            ];
+          }).toList();
+    return Table(
+      columnWidths: const {
+        0: FlexColumnWidth(1.05),
+        1: FlexColumnWidth(2.1),
+        2: FlexColumnWidth(0.85),
+        3: FlexColumnWidth(1.3),
+      },
+      border: TableBorder(
+        horizontalInside: BorderSide(color: colorScheme.outlineVariant),
+        bottom: BorderSide(color: colorScheme.outlineVariant),
+      ),
+      children: [
+        for (final row in values)
+          TableRow(
+            decoration: isHeader
+                ? BoxDecoration(color: colorScheme.surfaceContainerHighest)
+                : null,
+            children: [
+              for (final value in row)
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(
+                    value,
+                    softWrap: true,
+                    textAlign: TextAlign.right,
+                    style: isHeader
+                        ? Theme.of(context).textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          )
+                        : Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
 
   void _showMessage(String message, {bool isError = false}) {
     if (!mounted) return;
@@ -542,6 +611,10 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
           )) {
         return false;
       }
+      if (_filterWorkItemKind != null &&
+          !_hasWorkItemKind(workItems, _filterWorkItemKind!)) {
+        return false;
+      }
       if (_filterPaymentStatus == 'recorded' &&
           !_hasPaymentDetails(document)) {
         return false;
@@ -589,6 +662,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
+                        final colors = Theme.of(context).colorScheme;
                         double fieldWidth(double preferred) =>
                             preferred < constraints.maxWidth
                             ? preferred
@@ -601,7 +675,14 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                             vertical: 10,
                           ),
                         );
-                        const filterStyle = TextStyle(fontSize: 13);
+                        final filterStyle = TextStyle(
+                          fontSize: 13,
+                          color: colors.onSurface,
+                        );
+                        final dropdownTextStyle = TextStyle(
+                          fontSize: 13,
+                          color: colors.onSurface,
+                        );
                         return Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -616,6 +697,12 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                 decoration: decoration.copyWith(
                                   labelText:
                                       'جستجو در اسناد، واحد و خدمات/خرید',
+                                  labelStyle: TextStyle(
+                                    color: colors.onSurface,
+                                  ),
+                                  floatingLabelStyle: TextStyle(
+                                    color: colors.primary,
+                                  ),
                                   prefixIcon: const Icon(Icons.search),
                                 ),
                               ),
@@ -626,16 +713,24 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                 initialValue: _filterFiscalYearId,
                                 isExpanded: true,
                                 style: filterStyle,
+                                iconEnabledColor: colors.onSurface,
                                 decoration: decoration.copyWith(
                                   labelText: 'فیلتر سال مالی',
+                                  labelStyle: TextStyle(
+                                    color: colors.onSurface,
+                                  ),
+                                  floatingLabelStyle: TextStyle(
+                                    color: colors.primary,
+                                  ),
                                 ),
                                 items: [
-                                  const DropdownMenuItem<int?>(
+                                  DropdownMenuItem<int?>(
                                     value: null,
                                     alignment: AlignmentDirectional.centerEnd,
                                     child: Text(
                                       'همه سال‌ها',
                                       textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
                                     ),
                                   ),
                                   for (final year in _fiscalYearFilterOptions)
@@ -646,6 +741,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                       child: Text(
                                         year['title'].toString(),
                                         textAlign: TextAlign.right,
+                                        style: dropdownTextStyle,
                                       ),
                                     ),
                                 ],
@@ -660,16 +756,24 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                 initialValue: _filterUnitSignerId,
                                 isExpanded: true,
                                 style: filterStyle,
+                                iconEnabledColor: colors.onSurface,
                                 decoration: decoration.copyWith(
                                   labelText: 'فیلتر واحد بهره‌بردار',
+                                  labelStyle: TextStyle(
+                                    color: colors.onSurface,
+                                  ),
+                                  floatingLabelStyle: TextStyle(
+                                    color: colors.primary,
+                                  ),
                                 ),
                                 items: [
-                                  const DropdownMenuItem<int?>(
+                                  DropdownMenuItem<int?>(
                                     value: null,
                                     alignment: AlignmentDirectional.centerEnd,
                                     child: Text(
                                       'همه واحدها',
                                       textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
                                     ),
                                   ),
                                   for (final signer in _unitFilterOptions)
@@ -682,6 +786,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                         '${signer['operating_unit']} - ${signer['unit_manager_name']}',
                                         textAlign: TextAlign.right,
                                         overflow: TextOverflow.ellipsis,
+                                        style: dropdownTextStyle,
                                       ),
                                     ),
                                 ],
@@ -696,16 +801,24 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                 initialValue: _filterPaymentStatus,
                                 isExpanded: true,
                                 style: filterStyle,
+                                iconEnabledColor: colors.onSurface,
                                 decoration: decoration.copyWith(
                                   labelText: 'فیلتر ثبت پرداخت',
+                                  labelStyle: TextStyle(
+                                    color: colors.onSurface,
+                                  ),
+                                  floatingLabelStyle: TextStyle(
+                                    color: colors.primary,
+                                  ),
                                 ),
-                                items: const [
+                                items: [
                                   DropdownMenuItem<String?>(
                                     value: null,
                                     alignment: AlignmentDirectional.centerEnd,
                                     child: Text(
                                       'همه اسناد',
                                       textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
                                     ),
                                   ),
                                   DropdownMenuItem<String?>(
@@ -714,6 +827,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                     child: Text(
                                       'دارای اطلاعات پرداخت',
                                       textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
                                     ),
                                   ),
                                   DropdownMenuItem<String?>(
@@ -722,11 +836,62 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                     child: Text(
                                       'بدون اطلاعات پرداخت',
                                       textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
                                     ),
                                   ),
                                 ],
                                 onChanged: (value) => setState(
                                   () => _filterPaymentStatus = value,
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: fieldWidth(180),
+                              child: DropdownButtonFormField<WorkItemKind?>(
+                                initialValue: _filterWorkItemKind,
+                                isExpanded: true,
+                                style: filterStyle,
+                                iconEnabledColor: colors.onSurface,
+                                decoration: decoration.copyWith(
+                                  labelText: 'فیلتر نوع خدمات/خرید',
+                                  labelStyle: TextStyle(
+                                    color: colors.onSurface,
+                                  ),
+                                  floatingLabelStyle: TextStyle(
+                                    color: colors.primary,
+                                  ),
+                                ),
+                                items: [
+                                  DropdownMenuItem<WorkItemKind?>(
+                                    value: null,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'همه موارد',
+                                      textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
+                                    ),
+                                  ),
+                                  DropdownMenuItem<WorkItemKind?>(
+                                    value: WorkItemKind.service,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'خدمات',
+                                      textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
+                                    ),
+                                  ),
+                                  DropdownMenuItem<WorkItemKind?>(
+                                    value: WorkItemKind.purchase,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'خرید',
+                                      textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
+                                    ),
+                                  ),
+                                ],
+                                onChanged: (value) => setState(
+                                  () => _filterWorkItemKind = value,
                                 ),
                               ),
                             ),
