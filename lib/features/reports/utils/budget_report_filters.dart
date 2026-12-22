@@ -34,7 +34,7 @@ class BudgetReportFilters {
         .toList();
   }
 
-  static List<Map<String, dynamic>> rowsForFilter({
+  static List<Map<String, dynamic>> optionSourceRows({
     required Iterable<Map<String, dynamic>> rows,
     required int? activeFiscalYearId,
     required String filterKey,
@@ -62,7 +62,7 @@ class BudgetReportFilters {
     required Map<String, int?> selectedFilters,
   }) {
     final options = <int, Map<String, String>>{};
-    for (final row in rowsForFilter(
+    for (final row in optionSourceRows(
       rows: rows,
       activeFiscalYearId: activeFiscalYearId,
       filterKey: filterKey,

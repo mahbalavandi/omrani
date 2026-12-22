@@ -38,7 +38,7 @@ void main() {
   ];
 
   test('limits each filter options to selected ancestors and active year', () {
-    final options = BudgetReportFilters.rowsForFilter(
+    final options = BudgetReportFilters.optionSourceRows(
       rows: rows,
       activeFiscalYearId: 2026,
       filterKey: 'resource',
@@ -50,8 +50,17 @@ void main() {
   });
 
   test('project options are restricted to the selected design', () {
+    final projects = [
+      ...rows,
+      {
+        'fiscal_year_id': 2026,
+        'design_id': 1,
+        'project_id': 11,
+        'project_title': 'Project without allocations',
+      },
+    ];
     final options = BudgetReportFilters.optionsForFilter(
-      rows: rows,
+      rows: projects,
       activeFiscalYearId: 2026,
       filterKey: 'project',
       idKey: 'project_id',
@@ -59,7 +68,7 @@ void main() {
       selectedFilters: const {'design': 1},
     );
 
-    expect(options.map((option) => option['id']), [10]);
+    expect(options.map((option) => option['id']), [10, 11]);
   });
 
   test('resource options are restricted to the selected project', () {

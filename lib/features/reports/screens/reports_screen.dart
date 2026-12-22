@@ -19,6 +19,9 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> {
   final _amountFormat = intl.NumberFormat('#,###');
   List<Map<String, dynamic>> _budgetRows = [];
+  List<Map<String, dynamic>> _designFilterRows = [];
+  List<Map<String, dynamic>> _projectFilterRows = [];
+  List<Map<String, dynamic>> _assignmentFilterRows = [];
   List<Map<String, dynamic>> _workItemBudgetLinks = [];
   List<Map<String, dynamic>> _workItems = [];
   int? _activeFiscalYearId;
@@ -60,6 +63,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         service.getAppSettings(),
         service.getFiscalYears(),
         service.getWorkItemBudgetLinks(),
+        service.getReportFilterData(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -78,6 +82,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
             : activeYear.first['title'].toString();
         _workItemBudgetLinks = (results[4] as List)
             .cast<Map<String, dynamic>>();
+        final filterData = results[5] as Map<String, List<Map<String, dynamic>>>;
+        _designFilterRows = filterData['designs']!;
+        _projectFilterRows = filterData['projects']!;
+        _assignmentFilterRows = filterData['assignments']!;
         _designId = int.tryParse(settings['report.filter.design_id'] ?? '');
         _projectId = int.tryParse(settings['report.filter.project_id'] ?? '');
         _resourceId = int.tryParse(settings['report.filter.resource_id'] ?? '');
@@ -112,8 +120,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   List<Map<String, dynamic>> _rowsForFilter(String filterKey) =>
-      BudgetReportFilters.rowsForFilter(
-        rows: _budgetRows,
+      BudgetReportFilters.optionSourceRows(
+        rows: switch (filterKey) {
+          'design' => _designFilterRows,
+          'project' => _projectFilterRows,
+          _ => _assignmentFilterRows,
+        },
         activeFiscalYearId: _activeFiscalYearId,
         filterKey: filterKey,
         selectedFilters: _selectedBudgetFilters,
@@ -167,7 +179,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
     String? shortLabelKey,
   }) {
     final options = BudgetReportFilters.optionsForFilter(
-      rows: _budgetRows,
+      rows: switch (filterKey) {
+        'design' => _designFilterRows,
+        'project' => _projectFilterRows,
+        _ => _assignmentFilterRows,
+      },
       activeFiscalYearId: _activeFiscalYearId,
       filterKey: filterKey,
       idKey: idKey,
