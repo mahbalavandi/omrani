@@ -1,0 +1,37 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tankhah/features/documents/screens/filtered_list_pdf_service.dart';
+
+void main() {
+  test('uses the default printable columns when no setting exists', () {
+    final selected = FilteredListPdfService.selectedFieldKeys(
+      const {},
+      'documents',
+    );
+
+    expect(selected, contains('document_number'));
+    expect(selected, contains('person_name'));
+    expect(selected, contains('total_amount'));
+    expect(selected, isNot(contains('payment_date')));
+  });
+
+  test('loads only known configured printable columns', () {
+    final selected = FilteredListPdfService.selectedFieldKeys(
+      const {
+        FilteredListPdfService.documentsSettingKey:
+            'person_name,unknown_field,document_date',
+      },
+      'documents',
+    );
+
+    expect(selected, {'person_name', 'document_date'});
+  });
+
+  test('an explicitly empty selection stays empty', () {
+    final selected = FilteredListPdfService.selectedFieldKeys(
+      const {FilteredListPdfService.workItemsSettingKey: ''},
+      'work_items',
+    );
+
+    expect(selected, isEmpty);
+  });
+}

@@ -7,6 +7,7 @@ import 'package:tankhah/core/database/database_service.dart';
 import 'package:tankhah/core/utils/currency_formatter.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
+import 'package:tankhah/features/documents/screens/filtered_list_pdf_service.dart';
 import 'package:tankhah/features/documents/widgets/purchase_receipt_summary_dialog.dart';
 import 'package:tankhah/models/work_item_details.dart';
 
@@ -90,6 +91,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
   WorkItemKind? _filterKind;
   int? _filterPersonId;
   bool _isLoading = true;
+  bool _isPrintingFilteredList = false;
   bool _showSettled = false;
   bool _autoVatForServices = false;
   bool _autoVatForPurchases = false;
@@ -2163,6 +2165,24 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
     );
   }
 
+  Future<void> _printFilteredWorkItems(
+    List<Map<String, dynamic>> items,
+  ) async {
+    if (_isPrintingFilteredList || items.isEmpty) return;
+    setState(() => _isPrintingFilteredList = true);
+    try {
+      final settings = await DatabaseService.instance.getAppSettings();
+      await FilteredListPdfService.printWorkItems(
+        rows: items,
+        settings: settings,
+      );
+    } catch (error) {
+      _showMessage('چاپ فهرست خدمات/خریدها ناموفق بود: $error', isError: true);
+    } finally {
+      if (mounted) setState(() => _isPrintingFilteredList = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _searchController.text.trim();
@@ -2416,6 +2436,26 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
                                       ? null
                                       : value,
                                 ),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _isPrintingFilteredList ||
+                                      visibleItems.isEmpty
+                                  ? null
+                                  : () => _printFilteredWorkItems(visibleItems),
+                              icon: _isPrintingFilteredList
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.print_outlined),
+                              label: Text(
+                                _isPrintingFilteredList
+                                    ? 'در حال آماده‌سازی...'
+                                    : 'چاپ فهرست (${visibleItems.length})',
                               ),
                             ),
                           ],
