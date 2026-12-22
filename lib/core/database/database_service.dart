@@ -341,6 +341,55 @@ class DatabaseService {
     ''');
   }
 
+  Future<Map<String, List<Map<String, dynamic>>>> getReportFilterData() async {
+    final db = await database;
+    final designs = await db.rawQuery('''
+      SELECT
+        d.id AS design_id,
+        d.title AS design_title,
+        d.short_title AS design_short_title,
+        d.fiscal_year_id
+      FROM designs d
+      ORDER BY d.title, d.id
+    ''');
+    final projects = await db.rawQuery('''
+      SELECT
+        p.id AS project_id,
+        p.title AS project_title,
+        p.short_title AS project_short_title,
+        d.id AS design_id,
+        d.fiscal_year_id
+      FROM projects p
+      JOIN designs d ON d.id = p.design_id
+      ORDER BY p.title, p.id
+    ''');
+    final assignments = await db.rawQuery('''
+      SELECT DISTINCT
+        a.project_id,
+        a.resource_id,
+        a.fasl_id,
+        a.payment_type_id,
+        d.id AS design_id,
+        d.fiscal_year_id,
+        r.title AS resource_title,
+        r.short_title AS resource_short_title,
+        f.title AS fasl_title,
+        f.short_title AS fasl_short_title,
+        pt.title AS payment_type_title
+      FROM allocations a
+      JOIN projects p ON a.project_id = p.id
+      JOIN designs d ON p.design_id = d.id
+      JOIN resources r ON a.resource_id = r.id
+      JOIN fasls f ON a.fasl_id = f.id
+      JOIN payment_types pt ON a.payment_type_id = pt.id
+    ''');
+    return {
+      'designs': designs,
+      'projects': projects,
+      'assignments': assignments,
+    };
+  }
+
   Future<List<Map<String, dynamic>>> getWorkItemBudgetLinks() async {
     final db = await database;
     return db.rawQuery('''
