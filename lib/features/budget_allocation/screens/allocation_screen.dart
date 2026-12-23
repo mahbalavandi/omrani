@@ -232,6 +232,8 @@ class _AllocationScreenState extends State<AllocationScreen> {
     required List rows,
     required int? selectedId,
     required ValueChanged<int?> onChanged,
+    String Function(dynamic row)? titleBuilder,
+    String? Function(dynamic row)? subtitleBuilder,
   }) {
     return SearchableDropdownFormField<int>(
       labelText: label,
@@ -241,7 +243,8 @@ class _AllocationScreenState extends State<AllocationScreen> {
         for (final row in rows)
           SearchableDropdownOption<int>(
             value: row['id'] as int,
-            title: row['title'].toString(),
+            title: titleBuilder?.call(row) ?? row['title'].toString(),
+            subtitle: subtitleBuilder?.call(row),
           ),
       ],
       onChanged: (value) => onChanged(value == 0 ? null : value),
@@ -764,11 +767,19 @@ class _AllocationScreenState extends State<AllocationScreen> {
               runSpacing: 8,
               children: [
                 SizedBox(
-                  width: 240,
+                  width: 320,
                   child: _historyFilter(
                     label: 'طرح',
                     rows: _designs,
                     selectedId: _historyDesignId,
+                    titleBuilder: (design) {
+                      final shortTitle =
+                          design['short_title']?.toString().trim() ?? '';
+                      return shortTitle.isEmpty
+                          ? design['title'].toString()
+                          : shortTitle;
+                    },
+                    subtitleBuilder: (design) => design['title']?.toString(),
                     onChanged: (value) => setState(() {
                       _historyDesignId = value;
                       _historyProjectId = null;
@@ -902,164 +913,97 @@ class _AllocationScreenState extends State<AllocationScreen> {
                         child: Card(
                           color: rowColor,
                           margin: EdgeInsets.zero,
-                          child: compact
-                              ? Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            isAmend
-                                                ? Icons.edit_note
-                                                : Icons.add_circle_outline,
-                                            color: isAmend
-                                                ? Colors.orange.shade800
-                                                : Colors.indigo,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              '${amount >= 0 ? '+' : ''}${_numberFormat.format(amount)}',
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                color: amount >= 0
-                                                    ? Colors.green.shade800
-                                                    : Colors.red.shade700,
-                                              ),
-                                            ),
-                                          ),
-                                          IconButton(
-                                            tooltip: 'ویرایش',
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            icon: const Icon(
-                                              Icons.edit,
-                                              color: Colors.blue,
-                                            ),
-                                            onPressed: () =>
-                                                _editAllocation(row),
-                                          ),
-                                          IconButton(
-                                            tooltip: 'حذف',
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            icon: const Icon(
-                                              Icons.delete,
-                                              color: Colors.red,
-                                            ),
-                                            onPressed: () =>
-                                                _deleteAllocation(row),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'طرح: ${row['design_title']}',
-                                        softWrap: true,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      isAmend
+                                          ? Icons.edit_note
+                                          : Icons.add_circle_outline,
+                                      color: isAmend
+                                          ? Colors.orange.shade800
+                                          : Colors.indigo,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '${amount >= 0 ? '+' : ''}${_numberFormat.format(amount)}',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: amount >= 0
+                                              ? Colors.green.shade800
+                                              : Colors.red.shade700,
                                         ),
                                       ),
-                                      Text(
-                                        'پروژه: ${row['project_title']}',
-                                        softWrap: true,
+                                    ),
+                                    IconButton(
+                                      tooltip: 'ویرایش',
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.edit,
+                                        color: Colors.blue,
                                       ),
-                                      Text(
-                                        'منبع مالی: ${row['resource_title']}',
-                                        softWrap: true,
+                                      onPressed: () => _editAllocation(row),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'حذف',
+                                      visualDensity: VisualDensity.compact,
+                                      icon: const Icon(
+                                        Icons.delete,
+                                        color: Colors.red,
                                       ),
-                                      Text(
-                                        'فصل: ${row['fasl_title']} | نوع اعتبار: ${row['payment_type_title']}',
-                                        softWrap: true,
-                                      ),
-                                      Text(
-                                        'نوع ثبت: ${isAmend ? 'اصلاحیه' : 'تخصیص اولیه'} | تاریخ: ${row['allocation_date']}',
-                                        softWrap: true,
-                                      ),
-                                      if (row['letter_number']
-                                              ?.toString()
-                                              .isNotEmpty ==
-                                          true)
-                                        Text(
-                                          'شماره نامه: ${row['letter_number']}',
-                                          softWrap: true,
-                                        ),
-                                      if (row['description']
-                                              ?.toString()
-                                              .trim()
-                                              .isNotEmpty ==
-                                          true)
-                                        Text(
-                                          'توضیحات: ${row['description']}',
-                                          softWrap: true,
-                                        ),
-                                    ],
-                                  ),
-                                )
-                              : ListTile(
-                                  leading: Icon(
-                                    isAmend
-                                        ? Icons.edit_note
-                                        : Icons.add_circle_outline,
-                                    color: isAmend
-                                        ? Colors.orange.shade800
-                                        : Colors.indigo,
-                                  ),
-                                  title: Text(
-                                    '${row['project_title']} | ${row['resource_title']}',
-                                  ),
-                                  subtitle: Text(
-                                    'فصل: ${row['fasl_title']} | نوع: ${row['payment_type_title']} | تاریخ: ${row['allocation_date']}',
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.end,
-                                        children: [
-                                          Text(
-                                            '${amount >= 0 ? '+' : ''}${_numberFormat.format(amount)}',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: amount >= 0
-                                                  ? Colors.green.shade800
-                                                  : Colors.red.shade700,
-                                            ),
-                                          ),
-                                          Text(
-                                            isAmend ? 'اصلاحیه' : 'تخصیص اولیه',
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              color: Colors.grey,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      IconButton(
-                                        tooltip: 'ویرایش',
-                                        icon: const Icon(
-                                          Icons.edit,
-                                          color: Colors.blue,
-                                        ),
-                                        onPressed: () => _editAllocation(row),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'حذف',
-                                        icon: const Icon(
-                                          Icons.delete,
-                                          color: Colors.red,
-                                        ),
-                                        onPressed: () => _deleteAllocation(row),
-                                      ),
-                                    ],
+                                      onPressed: () => _deleteAllocation(row),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'طرح: ${row['design_title']}',
+                                  softWrap: true,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
+                                Text(
+                                  'پروژه: ${row['project_title']}',
+                                  softWrap: true,
+                                ),
+                                Text(
+                                  'منبع مالی: ${row['resource_title']}',
+                                  softWrap: true,
+                                ),
+                                Text(
+                                  'فصل: ${row['fasl_title']} | نوع اعتبار: ${row['payment_type_title']}',
+                                  softWrap: true,
+                                ),
+                                Text(
+                                  'نوع ثبت: ${isAmend ? 'اصلاحیه' : 'تخصیص اولیه'} | تاریخ: ${row['allocation_date']}',
+                                  softWrap: true,
+                                ),
+                                if (row['letter_number']
+                                        ?.toString()
+                                        .isNotEmpty ==
+                                    true)
+                                  Text(
+                                    'شماره نامه: ${row['letter_number']}',
+                                    softWrap: true,
+                                  ),
+                                if (row['description']
+                                        ?.toString()
+                                        .trim()
+                                        .isNotEmpty ==
+                                    true)
+                                  Text(
+                                    'توضیحات: ${row['description']}',
+                                    softWrap: true,
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       );
                     },

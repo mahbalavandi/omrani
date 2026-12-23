@@ -1236,10 +1236,15 @@ class DatabaseService {
     final linkedWorkItems = await db.rawQuery('''
       SELECT DISTINCT di.document_id, wi.id AS work_item_id, wi.title,
              wi.details_json, wi.unit_signer_id, s.unit AS operating_unit,
-             s.full_name AS unit_manager_name
+             s.full_name AS unit_manager_name, di.project_id,
+             p.title AS project_title,
+             p.design_id, designs.title AS design_title,
+             designs.short_title AS design_short_title
       FROM document_items di
       JOIN work_items wi ON wi.id = di.work_item_id
       LEFT JOIN signers s ON s.id = wi.unit_signer_id
+      LEFT JOIN projects p ON p.id = di.project_id
+      LEFT JOIN designs ON designs.id = p.design_id
       WHERE di.document_id IN (SELECT id FROM documents)
     ''');
     final workItemsByDocument = <int, List<Map<String, dynamic>>>{};
