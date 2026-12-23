@@ -6,12 +6,14 @@ class SearchableDropdownOption<T> {
   final T value;
   final String title;
   final String? subtitle;
+  final InlineSpan? richSubtitle;
   final Map<String, String> filterValues;
 
   const SearchableDropdownOption({
     required this.value,
     required this.title,
     this.subtitle,
+    this.richSubtitle,
     this.filterValues = const {},
   });
 }
@@ -116,10 +118,13 @@ class _SearchableDropdownFormFieldState<T>
   }
 
   Future<void> _openPicker(FormFieldState<T> field) async {
+    final optionScrollController = ScrollController();
     final result = await showDialog<T>(
       context: context,
       builder: (dialogContext) {
         var query = '';
+        var didScrollToSelectedOption = false;
+        final selectedOptionKey = GlobalKey();
         final selectedFilters = <String, String>{};
         final screenSize = MediaQuery.sizeOf(dialogContext);
         final dialogWidth = math
@@ -147,6 +152,41 @@ class _SearchableDropdownFormFieldState<T>
                             option.filterValues[filter.key] == selected;
                       });
                 }).toList();
+            if (!didScrollToSelectedOption &&
+                filtered.any((option) => option.value == widget.value)) {
+              didScrollToSelectedOption = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                final selectedContext = selectedOptionKey.currentContext;
+                if (selectedContext != null) {
+                  Scrollable.ensureVisible(
+                    selectedContext,
+                    alignment: 0.5,
+                    duration: Duration.zero,
+                  );
+                } else if (optionScrollController.hasClients) {
+                  final selectedIndex = filtered.indexWhere(
+                    (option) => option.value == widget.value,
+                  );
+                  final position = optionScrollController.position;
+                  final progress = filtered.length <= 1
+                      ? 0.0
+                      : selectedIndex / (filtered.length - 1);
+                  optionScrollController.jumpTo(
+                    position.maxScrollExtent * progress,
+                  );
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    final selectedContext = selectedOptionKey.currentContext;
+                    if (selectedContext != null) {
+                      Scrollable.ensureVisible(
+                        selectedContext,
+                        alignment: 0.5,
+                        duration: Duration.zero,
+                      );
+                    }
+                  });
+                }
+              });
+            }
             final filterWidth = dialogWidth < 620
                 ? dialogWidth - 40
                 : (dialogWidth - 52) / 2;
@@ -227,12 +267,16 @@ class _SearchableDropdownFormFieldState<T>
                                   child: Text('گزینه‌ای پیدا نشد.'),
                                 )
                               : ListView.builder(
+                                  controller: optionScrollController,
+                                  scrollCacheExtent:
+                                      ScrollCacheExtent.pixels(dialogHeight),
                                   itemCount: filtered.length,
                                   itemBuilder: (context, index) {
                                     final option = filtered[index];
                                     final selected =
                                         option.value == widget.value;
                                     return ListTile(
+                                      key: selected ? selectedOptionKey : null,
                                       tileColor: _itemColor(
                                         context,
                                         index,
@@ -242,7 +286,12 @@ class _SearchableDropdownFormFieldState<T>
                                         option.title,
                                         textAlign: TextAlign.right,
                                       ),
-                                      subtitle: option.subtitle == null
+                                      subtitle: option.richSubtitle != null
+                                          ? Text.rich(
+                                              option.richSubtitle!,
+                                              textAlign: TextAlign.right,
+                                            )
+                                          : option.subtitle == null
                                           ? null
                                           : Text(
                                               option.subtitle!,
@@ -267,6 +316,7 @@ class _SearchableDropdownFormFieldState<T>
         );
       },
     );
+    optionScrollController.dispose();
     if (result != null) {
       field.didChange(result);
       widget.onChanged(result);

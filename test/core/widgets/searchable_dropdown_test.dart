@@ -196,6 +196,48 @@ void main() {
       expect(tiles[0].tileColor, isNot(tiles[1].tileColor));
     },
   );
+
+  testWidgets('scrolls to and highlights the selected option when opened', (
+    tester,
+  ) async {
+    final options = [
+      for (var index = 0; index < 30; index++)
+        SearchableDropdownOption(
+          value: 'option-$index',
+          title: 'گزینه $index',
+          subtitle: 'جزئیات گزینه $index',
+          richSubtitle: index == 29
+              ? const TextSpan(
+                  text: 'مقدار رنگی',
+                  style: TextStyle(color: Colors.indigo),
+                )
+              : null,
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SearchableDropdownFormField<String>(
+            labelText: 'محل اعتبار',
+            value: 'option-29',
+            options: options,
+            onChanged: _ignoreSelection,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(InkWell));
+    await tester.pumpAndSettle();
+
+    expect(find.text('گزینه 29'), findsWidgets);
+    expect(find.text('مقدار رنگی', findRichText: true), findsOneWidget);
+    final tiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
+    expect(tiles.any((tile) => tile.selected), isTrue);
+    final selectedRect = tester.getRect(find.text('گزینه 29').last);
+    expect(selectedRect.top, greaterThanOrEqualTo(0));
+    expect(selectedRect.bottom, lessThanOrEqualTo(600));
+  });
 }
 
 void _ignoreSelection(String? value) {}

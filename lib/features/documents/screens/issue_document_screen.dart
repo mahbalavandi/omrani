@@ -704,6 +704,36 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
                       ],
                     )
                   : null,
+              bottomNavigationBar: _isLoading
+                  ? null
+                  : SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                        child: SizedBox(
+                          height: 48,
+                          child: FilledButton.icon(
+                            onPressed: _isSaving ? null : _saveDocument,
+                            icon: _isSaving
+                                ? const SizedBox(
+                                    height: 18,
+                                    width: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.save),
+                            label: Text(
+                              _isSaving
+                                  ? 'در حال ذخیره…'
+                                  : widget.documentId == null
+                                  ? 'ثبت نهایی سند (Ctrl+S)'
+                                  : 'ذخیره تغییرات سند',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
               body: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : _buildFormArea(),
@@ -817,9 +847,24 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
               return _buildItemCard(index, item);
             }),
             const SizedBox(height: 12),
-            _buildSignatureSelection('cover', 'امضاکنندگان روکش سند'),
-            const SizedBox(height: 10),
-            _buildSignatureSelection('estimate', 'امضاکنندگان برآورد'),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      _showSignatureSelection('cover', 'امضاکنندگان روکش سند'),
+                  icon: const Icon(Icons.draw_outlined),
+                  label: const Text('امضاکنندگان روکش سند'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      _showSignatureSelection('estimate', 'امضاکنندگان برآورد'),
+                  icon: const Icon(Icons.approval_outlined),
+                  label: const Text('امضاکنندگان برآورد'),
+                ),
+              ],
+            ),
             if (_liveBalances.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
@@ -828,26 +873,36 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
                   textAlign: TextAlign.center,
                 ),
               ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 48,
-              child: FilledButton.icon(
-                onPressed: _isSaving ? null : _saveDocument,
-                icon: _isSaving
-                    ? const SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save),
-                label: Text(
-                  _isSaving
-                      ? 'در حال ذخیره…'
-                      : widget.documentId == null
-                      ? 'ثبت نهایی سند (Ctrl+S)'
-                      : 'ذخیره تغییرات سند',
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showSignatureSelection(String pageKey, String heading) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(heading),
+          content: SizedBox(
+            width: 620,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.65,
+              ),
+              child: SingleChildScrollView(
+                child: _buildSignatureSelection(
+                  pageKey,
+                  onSelectionChanged: () => setDialogState(() {}),
                 ),
               ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('بستن'),
             ),
           ],
         ),
@@ -855,7 +910,10 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
     );
   }
 
-  Widget _buildSignatureSelection(String pageKey, String heading) {
+  Widget _buildSignatureSelection(
+    String pageKey, {
+    VoidCallback? onSelectionChanged,
+  }) {
     final roles = _signatureRoles
         .where((role) => role['page_key'] == pageKey)
         .toList();
@@ -871,78 +929,81 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(heading, style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            for (final role in roles) ...[
-              if (_isAutomaticUnitRole(role, estimateRoles))
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(role['title'].toString()),
-                  subtitle: Text(_automaticUnitSignerSubtitle()),
-                )
-              else if (pageKey == 'estimate')
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(role['title'].toString()),
-                  subtitle: Text(
-                    _signatureNameFor(role) ?? 'همان امضاکننده روکش سند',
-                  ),
-                )
-              else
-                DropdownButtonFormField<int>(
-                  initialValue: _selectedSigners[role['id'] as int],
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: '${role['role_number']} - ${role['title']}',
-                    border: const OutlineInputBorder(),
-                  ),
-                  items: (role['signers'] as List<Map<String, dynamic>>)
-                      .map(
-                        (signer) => DropdownMenuItem<int>(
-                          value: signer['id'] as int,
-                          child: Text(
-                            signer['full_name'].toString(),
-                            overflow: TextOverflow.ellipsis,
+            if (roles.isEmpty)
+              const Text('برای این بخش امضاکننده‌ای تعریف نشده است.')
+            else
+              for (final role in roles) ...[
+                if (_isAutomaticUnitRole(role, estimateRoles))
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(role['title'].toString()),
+                    subtitle: Text(_automaticUnitSignerSubtitle()),
+                  )
+                else if (pageKey == 'estimate')
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(role['title'].toString()),
+                    subtitle: Text(
+                      _signatureNameFor(role) ?? 'همان امضاکننده روکش سند',
+                    ),
+                  )
+                else
+                  DropdownButtonFormField<int>(
+                    initialValue: _selectedSigners[role['id'] as int],
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: '${role['role_number']} - ${role['title']}',
+                      border: const OutlineInputBorder(),
+                    ),
+                    items: (role['signers'] as List<Map<String, dynamic>>)
+                        .map(
+                          (signer) => DropdownMenuItem<int>(
+                            value: signer['id'] as int,
+                            child: Text(
+                              signer['full_name'].toString(),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedSigners[role['id'] as int] = value;
-                      final estimateRoles =
-                          _signatureRoles
-                              .where(
-                                (candidate) =>
-                                    candidate['page_key'] == 'estimate',
-                              )
-                              .toList()
-                            ..sort(
-                              (a, b) => (a['role_number'] as int).compareTo(
-                                b['role_number'] as int,
-                              ),
-                            );
-                      for (
-                        var index = 0;
-                        index < estimateRoles.length;
-                        index++
-                      ) {
-                        if (index + 1 == role['role_number']) {
-                          _selectedSigners[estimateRoles[index]['id'] as int] =
-                              value;
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      setState(() {
+                        _selectedSigners[role['id'] as int] = value;
+                        final estimateRoles =
+                            _signatureRoles
+                                .where(
+                                  (candidate) =>
+                                      candidate['page_key'] == 'estimate',
+                                )
+                                .toList()
+                              ..sort(
+                                (a, b) =>
+                                    (a['role_number'] as int).compareTo(
+                                      b['role_number'] as int,
+                                    ),
+                              );
+                        for (
+                          var index = 0;
+                          index < estimateRoles.length;
+                          index++
+                        ) {
+                          if (index + 1 == role['role_number']) {
+                            _selectedSigners[estimateRoles[index]['id'] as int] =
+                                value;
+                          }
                         }
-                      }
-                    });
-                  },
-                  validator: (value) {
-                    final options = role['signers'] as List;
-                    return options.isNotEmpty && value == null
-                        ? 'امضاکننده را برای این عنوان انتخاب کنید.'
-                        : null;
-                  },
-                ),
-              const SizedBox(height: 8),
-            ],
+                      });
+                      onSelectionChanged?.call();
+                    },
+                    validator: (value) {
+                      final options = role['signers'] as List;
+                      return options.isNotEmpty && value == null
+                          ? 'امضاکننده را برای این عنوان انتخاب کنید.'
+                          : null;
+                    },
+                  ),
+                const SizedBox(height: 8),
+              ],
           ],
         ),
       ),
@@ -1222,13 +1283,42 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
                     ? balance.faslShortTitle!
                     : balance.faslTitle;
                 final designId = _designIdByProject[balance.projectId];
+                final remaining = _getEffectiveRemaining(balance);
                 return SearchableDropdownOption<BudgetBalance>(
                   value: balance,
                   title:
                       '$projectTitle | $resourceTitle | $faslTitle (${balance.paymentTypeTitle})',
-                  subtitle:
-                      'تخصیص کل: ${_numberFormat.format(balance.totalAllocated)} ریال'
-                      ' | مانده: ${_numberFormat.format(_getEffectiveRemaining(balance))} ریال',
+                  richSubtitle: TextSpan(
+                    children: [
+                      TextSpan(
+                        text:
+                            'تخصیص کل: ${_numberFormat.format(balance.totalAllocated)} ریال',
+                        style: const TextStyle(
+                          color: Colors.indigo,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const TextSpan(text: ' | '),
+                      TextSpan(
+                        text:
+                            'مصرف شده: ${_numberFormat.format(balance.totalConsumed)} ریال',
+                        style: const TextStyle(
+                          color: Colors.deepOrange,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const TextSpan(text: ' | '),
+                      TextSpan(
+                        text: 'مانده: ${_numberFormat.format(remaining)} ریال',
+                        style: TextStyle(
+                          color: remaining < 0
+                              ? Colors.red
+                              : Colors.green.shade700,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
                   filterValues: {
                     if (designId != null) 'design': designId.toString(),
                     'project': balance.projectId.toString(),
