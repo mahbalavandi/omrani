@@ -5,7 +5,6 @@ import 'package:persian_datetime_picker/persian_datetime_picker.dart';
 import 'package:tankhah/core/database/database_service.dart';
 import 'package:tankhah/core/utils/currency_formatter.dart';
 import 'package:tankhah/core/utils/configured_persian_date_picker.dart';
-import 'package:tankhah/core/widgets/alternating_border_card.dart';
 import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
 import 'package:tankhah/features/documents/screens/documents_list_screen.dart';
@@ -67,16 +66,9 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
   bool _editInitialized = false;
   List<Map<String, dynamic>> _signatureRoles = [];
   final Map<int, int?> _selectedSigners = {};
-  final _balanceSearchController = TextEditingController();
-
   int? _selectedFiscalYearId;
   int? _selectedPersonId;
   int? _selectedAccountId;
-  int? _balanceProjectFilterId;
-  int? _balanceResourceFilterId;
-  int? _balanceFaslFilterId;
-  String _balanceSortField = 'project';
-  bool _balanceSortAscending = true;
   Jalali _documentDate = Jalali.now();
   final Map<String, double> _originalBudgetAmounts = {};
   final Map<int, double> _originalWorkItemAmounts = {};
@@ -94,7 +86,6 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
     _accountingDocNumberController.dispose();
     _descController.dispose();
     _dateController.dispose();
-    _balanceSearchController.dispose();
     super.dispose();
   }
 
@@ -375,13 +366,19 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
         pending;
   }
 
-  double _getWorkItemRemaining(int workItemId) {
+  double _getWorkItemRemaining(int workItemId, {int? excludingItemIndex}) {
     final workItem = _workItems.firstWhere(
       (item) => item['work_item_id'] == workItemId,
     );
     final pending = _items
-        .where((item) => item.workItemId == workItemId)
-        .fold<double>(0, (sum, item) => sum + item.amount);
+        .asMap()
+        .entries
+        .where(
+          (entry) =>
+              entry.key != excludingItemIndex &&
+              entry.value.workItemId == workItemId,
+        )
+        .fold<double>(0, (sum, entry) => sum + entry.value.amount);
     return (workItem['remaining_amount'] as num).toDouble() +
         (_originalWorkItemAmounts[workItemId] ?? 0) -
         pending;
@@ -402,8 +399,7 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
       projects[balance.projectId.toString()] = balance.projectTitle;
       resources[balance.resourceId.toString()] = balance.resourceTitle;
       fasls[balance.faslId.toString()] = balance.faslTitle;
-      paymentTypes[balance.paymentTypeId.toString()] =
-          balance.paymentTypeTitle;
+      paymentTypes[balance.paymentTypeId.toString()] = balance.paymentTypeTitle;
     }
 
     SearchableDropdownFilter filter({
@@ -448,12 +444,7 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
         allLabel: 'همه منابع',
         values: resources,
       ),
-      filter(
-        key: 'fasl',
-        label: 'فصل',
-        allLabel: 'همه فصل‌ها',
-        values: fasls,
-      ),
+      filter(key: 'fasl', label: 'فصل', allLabel: 'همه فصل‌ها', values: fasls),
       filter(
         key: 'paymentType',
         label: 'نوع اعتبار/روش پرداخت',
@@ -470,7 +461,8 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
     if (fiscalYearId == null) return [];
     return _liveBalances
         .where(
-          (balance) => _fiscalYearIdByProject[balance.projectId] == fiscalYearId,
+          (balance) =>
+              _fiscalYearIdByProject[balance.projectId] == fiscalYearId,
         )
         .toList();
   }
@@ -714,289 +706,10 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
                   : null,
               body: _isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : isDesktop
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 3, child: _buildFormArea()),
-                        const VerticalDivider(width: 1),
-                        Expanded(flex: 2, child: _buildLiveBalancesPanel()),
-                      ],
-                    )
-                  : Column(
-                      children: [
-                        ExpansionTile(
-                          title: const Text(
-                            'مشاهده مانده منابع مالی (کلیک کنید)',
-                          ),
-                          children: [
-                            SizedBox(
-                              height: 420,
-                              child: _buildLiveBalancesPanel(),
-                            ),
-                          ],
-                        ),
-                        Expanded(child: _buildFormArea()),
-                      ],
-                    ),
+                  : _buildFormArea(),
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  List<SearchableDropdownOption<int>> _balanceFilterOptions({
-    required int Function(BudgetBalance) idFor,
-    required String Function(BudgetBalance) titleFor,
-    String? Function(BudgetBalance)? subtitleFor,
-    required String allTitle,
-  }) {
-    final optionsById = <int, SearchableDropdownOption<int>>{};
-    for (final balance in _liveBalances) {
-      final id = idFor(balance);
-      optionsById.putIfAbsent(
-        id,
-        () => SearchableDropdownOption<int>(
-          value: id,
-          title: titleFor(balance),
-          subtitle: subtitleFor?.call(balance),
-        ),
-      );
-    }
-    final options = optionsById.values.toList()
-      ..sort((a, b) => a.title.compareTo(b.title));
-    return [
-      SearchableDropdownOption<int>(value: -1, title: allTitle),
-      ...options,
-    ];
-  }
-
-  Widget _balanceFilter({
-    required String label,
-    required int? selectedId,
-    required List<SearchableDropdownOption<int>> options,
-    required ValueChanged<int?> onChanged,
-  }) {
-    return SizedBox(
-      width: 150,
-      child: SearchableDropdownFormField<int>(
-        labelText: label,
-        value: selectedId ?? -1,
-        options: options,
-        onChanged: (value) => onChanged(value == -1 ? null : value),
-      ),
-    );
-  }
-
-  List<BudgetBalance> _filteredLiveBalances() {
-    final query = _balanceSearchController.text.trim().toLowerCase();
-    final balances = _liveBalances.where((balance) {
-      final searchable =
-          '${balance.projectTitle} ${balance.projectShortTitle ?? ''} '
-                  '${balance.resourceTitle} ${balance.resourceShortTitle ?? ''} '
-                  '${balance.faslTitle} ${balance.faslShortTitle ?? ''} '
-                  '${balance.paymentTypeTitle}'
-              .toLowerCase();
-      return (query.isEmpty || searchable.contains(query)) &&
-          (_balanceProjectFilterId == null ||
-              balance.projectId == _balanceProjectFilterId) &&
-          (_balanceResourceFilterId == null ||
-              balance.resourceId == _balanceResourceFilterId) &&
-          (_balanceFaslFilterId == null ||
-              balance.faslId == _balanceFaslFilterId);
-    }).toList();
-    balances.sort((a, b) {
-      final comparison = switch (_balanceSortField) {
-        'resource' => a.resourceTitle.compareTo(b.resourceTitle),
-        'fasl' => a.faslTitle.compareTo(b.faslTitle),
-        _ => a.projectTitle.compareTo(b.projectTitle),
-      };
-      return _balanceSortAscending ? comparison : -comparison;
-    });
-    return balances;
-  }
-
-  Widget _buildLiveBalancesPanel() {
-    final selectedKeys = _items
-        .map(
-          (item) =>
-              '${item.projectId}:${item.resourceId}:${item.faslId}:${item.paymentTypeId}',
-        )
-        .toSet();
-    final balances = _filteredLiveBalances();
-    return Container(
-      color: Colors.grey.shade50,
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'وضعیت لحظه‌ای منابع و اعتبارات',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _balanceSearchController,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'جستجو در پروژه، منبع و فصل',
-              prefixIcon: Icon(Icons.search),
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _balanceFilter(
-                label: 'پروژه',
-                selectedId: _balanceProjectFilterId,
-                options: _balanceFilterOptions(
-                  idFor: (balance) => balance.projectId,
-                  titleFor: (balance) => balance.projectTitle,
-                  subtitleFor: (balance) => balance.projectShortTitle,
-                  allTitle: 'همه پروژه‌ها',
-                ),
-                onChanged: (value) =>
-                    setState(() => _balanceProjectFilterId = value),
-              ),
-              _balanceFilter(
-                label: 'منبع',
-                selectedId: _balanceResourceFilterId,
-                options: _balanceFilterOptions(
-                  idFor: (balance) => balance.resourceId,
-                  titleFor: (balance) => balance.resourceTitle,
-                  subtitleFor: (balance) => balance.resourceShortTitle,
-                  allTitle: 'همه منابع',
-                ),
-                onChanged: (value) =>
-                    setState(() => _balanceResourceFilterId = value),
-              ),
-              _balanceFilter(
-                label: 'فصل',
-                selectedId: _balanceFaslFilterId,
-                options: _balanceFilterOptions(
-                  idFor: (balance) => balance.faslId,
-                  titleFor: (balance) => balance.faslTitle,
-                  subtitleFor: (balance) => balance.faslShortTitle,
-                  allTitle: 'همه فصل‌ها',
-                ),
-                onChanged: (value) =>
-                    setState(() => _balanceFaslFilterId = value),
-              ),
-              SizedBox(
-                width: 170,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SearchableDropdownFormField<String>(
-                        labelText: 'مرتب‌سازی',
-                        value: _balanceSortField,
-                        options: const [
-                          SearchableDropdownOption(
-                            value: 'project',
-                            title: 'پروژه',
-                          ),
-                          SearchableDropdownOption(
-                            value: 'resource',
-                            title: 'منبع',
-                          ),
-                          SearchableDropdownOption(value: 'fasl', title: 'فصل'),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _balanceSortField = value);
-                          }
-                        },
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: _balanceSortAscending
-                          ? 'مرتب‌سازی نزولی'
-                          : 'مرتب‌سازی صعودی',
-                      onPressed: () => setState(
-                        () => _balanceSortAscending = !_balanceSortAscending,
-                      ),
-                      icon: Icon(
-                        _balanceSortAscending
-                            ? Icons.arrow_upward
-                            : Icons.arrow_downward,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const Divider(),
-          Expanded(
-            child: balances.isEmpty
-                ? const Center(
-                    child: Text('مانده‌ای با فیلترهای انتخاب‌شده پیدا نشد.'),
-                  )
-                : ListView.builder(
-                    itemCount: balances.length,
-                    itemBuilder: (context, index) {
-                      final balance = balances[index];
-                      final remaining = _getEffectiveRemaining(balance);
-                      final isOver = remaining < 0;
-                      final selected = selectedKeys.contains(
-                        '${balance.projectId}:${balance.resourceId}:${balance.faslId}:${balance.paymentTypeId}',
-                      );
-                      final rowColor = isOver
-                          ? Colors.red.shade50
-                          : selected
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : index.isEven
-                          ? Theme.of(context).colorScheme.surfaceContainerLow
-                          : Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest;
-                      return AlternatingBorderCard(
-                        color: rowColor,
-                        borderColor: alternatingBorderColor(
-                          context,
-                          index,
-                          backgroundColor: rowColor,
-                        ),
-                        child: ListTile(
-                          title: Text(
-                            '${balance.projectTitle} - ${balance.resourceTitle}',
-                          ),
-                          subtitle: Text(
-                            'فصل: ${balance.faslTitle} | نوع: ${balance.paymentTypeTitle}',
-                          ),
-                          trailing: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                'مانده: ${_numberFormat.format(remaining)}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: isOver
-                                      ? Colors.red
-                                      : Colors.green.shade700,
-                                ),
-                              ),
-                              Text(
-                                'کل: ${_numberFormat.format(balance.totalAllocated)}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
       ),
     );
   }
@@ -1060,9 +773,7 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
                 final addButton = ElevatedButton.icon(
                   onPressed: _liveBalances.isEmpty ? null : _addNewRow,
                   icon: const Icon(Icons.add),
-                  label: Text(
-                    compact ? 'افزودن ردیف' : 'افزودن ردیف (Alt+N)',
-                  ),
+                  label: Text(compact ? 'افزودن ردیف' : 'افزودن ردیف (Alt+N)'),
                 );
                 const heading = Text(
                   'ردیف‌های خدمات/خرید و مصرف بودجه',
@@ -1409,32 +1120,46 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
           _updateDescriptionFromWorkItems();
         });
       },
-      validator: (value) =>
-          value == null ? 'خدمات/خرید را انتخاب کنید.' : null,
+      validator: (value) => value == null ? 'خدمات/خرید را انتخاب کنید.' : null,
       alternatingItemColors: true,
     );
     final workItemRemaining = selectedWork.isEmpty
         ? null
+        : _getWorkItemRemaining(item.workItemId!, excludingItemIndex: index);
+    final finalWorkItemRemaining = selectedWork.isEmpty
+        ? null
         : _getWorkItemRemaining(item.workItemId!);
-    final workItemRemainingField = InputDecorator(
-      decoration: const InputDecoration(
-        labelText: 'مانده خدمات/خرید (ریال)',
-        border: OutlineInputBorder(),
-      ),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          workItemRemaining == null
-              ? 'پس از انتخاب نمایش داده می‌شود'
-              : _numberFormat.format(workItemRemaining),
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: workItemRemaining != null && workItemRemaining < 0
-                ? Colors.red
-                : Theme.of(context).colorScheme.onSurface,
+
+    Widget remainingField(String label, double? amount) {
+      return InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+        ),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            amount == null
+                ? 'پس از انتخاب نمایش داده می‌شود'
+                : _numberFormat.format(amount),
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: amount != null && amount < 0
+                  ? Colors.red
+                  : Theme.of(context).colorScheme.onSurface,
+            ),
           ),
         ),
-      ),
+      );
+    }
+
+    final workItemRemainingField = remainingField(
+      'مانده خدمات/خرید (ریال)',
+      workItemRemaining,
+    );
+    final finalWorkItemRemainingField = remainingField(
+      'مانده پس از پرداخت این سند (ریال)',
+      finalWorkItemRemaining,
     );
     return Card(
       key: ValueKey(item),
@@ -1451,6 +1176,8 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
                       workItemPicker,
                       const SizedBox(height: 8),
                       workItemRemainingField,
+                      const SizedBox(height: 8),
+                      finalWorkItemRemainingField,
                     ],
                   );
                 }
@@ -1459,7 +1186,16 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
                   children: [
                     Expanded(child: workItemPicker),
                     const SizedBox(width: 8),
-                    SizedBox(width: 210, child: workItemRemainingField),
+                    SizedBox(
+                      width: 240,
+                      child: Column(
+                        children: [
+                          workItemRemainingField,
+                          const SizedBox(height: 8),
+                          finalWorkItemRemainingField,
+                        ],
+                      ),
+                    ),
                   ],
                 );
               },
@@ -1490,6 +1226,9 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
                   value: balance,
                   title:
                       '$projectTitle | $resourceTitle | $faslTitle (${balance.paymentTypeTitle})',
+                  subtitle:
+                      'تخصیص کل: ${_numberFormat.format(balance.totalAllocated)} ریال'
+                      ' | مانده: ${_numberFormat.format(_getEffectiveRemaining(balance))} ریال',
                   filterValues: {
                     if (designId != null) 'design': designId.toString(),
                     'project': balance.projectId.toString(),
