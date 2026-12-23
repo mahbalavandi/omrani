@@ -118,6 +118,7 @@ class AppNavigationDrawer extends StatelessWidget {
                       index < AppNavigationDestination.items.length;
                       index++)
                     _destinationTile(
+                      context,
                       navigation,
                       index,
                       AppNavigationDestination.items[index],
@@ -141,6 +142,7 @@ class AppNavigationDrawer extends StatelessWidget {
   }
 
   Widget _destinationTile(
+    BuildContext context,
     AppNavigationScope navigation,
     int index,
     AppNavigationDestination destination,
