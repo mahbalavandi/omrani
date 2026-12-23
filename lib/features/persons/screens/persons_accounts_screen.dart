@@ -3,7 +3,7 @@ import 'package:tankhah/core/database/database_service.dart';
 import 'package:tankhah/core/utils/currency_formatter.dart';
 import 'package:tankhah/core/utils/sheba_helper.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
-import 'package:tankhah/core/widgets/backup_restore_dialog.dart';
+import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 
 class PersonsAccountsScreen extends StatefulWidget {
   const PersonsAccountsScreen({super.key});
@@ -62,6 +62,8 @@ class _PersonsAccountsScreenState extends State<PersonsAccountsScreen> {
       });
     }
   }
+
+  Future<void> refreshData() => _loadPersons();
 
   Future<void> _loadAccounts(int personId) async {
     final db = await DatabaseService.instance.database;
@@ -561,12 +563,9 @@ class _PersonsAccountsScreenState extends State<PersonsAccountsScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        drawer: appNavigationDrawer(context),
         appBar: AppBar(
           title: const Text('مدیریت اشخاص و حساب‌های بانکی'),
-          actions: [
-            if (!isDesktop)
-              BackupRestoreAction(onDatabaseRestored: () => _loadPersons()),
-          ],
         ),
         body: isDesktop
             ? Row(

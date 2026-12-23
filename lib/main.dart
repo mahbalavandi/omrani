@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:persian_datetime_picker/persian_datetime_picker.dart';
 import 'package:tankhah/core/widgets/backup_restore_dialog.dart';
+import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 
 import 'core/database/database_service.dart';
 import 'features/base_definitions/screens/base_definitions_screen.dart';
@@ -58,6 +59,8 @@ class MainShellScreen extends StatefulWidget {
 class _MainShellScreenState extends State<MainShellScreen> {
   final GlobalKey<State<DocumentsWorkspaceScreen>> _issueDocKey = GlobalKey();
   final GlobalKey<State<AllocationScreen>> _allocationKey = GlobalKey();
+  final GlobalKey<State<PersonsAccountsScreen>> _personsKey = GlobalKey();
+  final GlobalKey<State<BaseDefinitionsScreen>> _definitionsKey = GlobalKey();
   final GlobalKey<State<ReportsScreen>> _reportsKey = GlobalKey();
   final GlobalKey<State<WorkItemsScreen>> _workItemsKey = GlobalKey();
   final GlobalKey<State<SettingsScreen>> _settingsKey = GlobalKey();
@@ -66,56 +69,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
   late final List<Widget> _pages = [
     DocumentsWorkspaceScreen(key: _issueDocKey),
     AllocationScreen(key: _allocationKey),
-    const PersonsAccountsScreen(),
-    const BaseDefinitionsScreen(),
+    PersonsAccountsScreen(key: _personsKey),
+    BaseDefinitionsScreen(key: _definitionsKey),
     ReportsScreen(key: _reportsKey),
     WorkItemsScreen(key: _workItemsKey),
     SettingsScreen(key: _settingsKey),
-  ];
-
-  final List<_NavDestination> _destinations = const [
-    _NavDestination(
-      title: 'صدور سند',
-      shortcutLabel: 'F1',
-      icon: Icons.receipt_long_outlined,
-      selectedIcon: Icons.receipt_long,
-    ),
-    _NavDestination(
-      title: 'تخصیص و اصلاحیه',
-      shortcutLabel: 'F2',
-      icon: Icons.account_balance_wallet_outlined,
-      selectedIcon: Icons.account_balance_wallet,
-    ),
-    _NavDestination(
-      title: 'اشخاص و حساب‌ها',
-      shortcutLabel: 'F3',
-      icon: Icons.people_outline,
-      selectedIcon: Icons.people,
-    ),
-    _NavDestination(
-      title: 'تعاریف پایه',
-      shortcutLabel: 'F4',
-      icon: Icons.settings_suggest_outlined,
-      selectedIcon: Icons.settings_suggest,
-    ),
-    _NavDestination(
-      title: 'گزارش مانده‌ها',
-      shortcutLabel: 'F5',
-      icon: Icons.analytics_outlined,
-      selectedIcon: Icons.analytics,
-    ),
-    _NavDestination(
-      title: 'خدمات/خریدها',
-      shortcutLabel: 'F6',
-      icon: Icons.request_quote_outlined,
-      selectedIcon: Icons.request_quote,
-    ),
-    _NavDestination(
-      title: 'تنظیمات',
-      shortcutLabel: 'F7',
-      icon: Icons.settings_outlined,
-      selectedIcon: Icons.settings,
-    ),
   ];
 
   void _selectTab(int index) {
@@ -157,80 +115,69 @@ class _MainShellScreenState extends State<MainShellScreen> {
           autofocus: true,
           child: Directionality(
             textDirection: TextDirection.rtl,
-            child: Scaffold(
-              body: Row(
-                children: [
-                  if (isDesktop)
-                    NavigationRail(
-                      selectedIndex: _selectedIndex,
-                      onDestinationSelected: _selectTab,
-                      labelType: NavigationRailLabelType.all,
-                      leading: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.account_balance,
-                              size: 32,
-                              color: Colors.indigo,
-                            ),
-                            SizedBox(height: 4),
-                            Text(
-                              'بودجه و سند',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
+            child: AppNavigationScope(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: _selectTab,
+              onBackup: _openBackupDialog,
+              child: Scaffold(
+                body: Row(
+                  children: [
+                    if (isDesktop)
+                      NavigationRail(
+                        selectedIndex: _selectedIndex,
+                        onDestinationSelected: _selectTab,
+                        labelType: NavigationRailLabelType.all,
+                        leading: const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.account_balance,
+                                size: 32,
+                                color: Colors.indigo,
                               ),
-                            ),
-                          ],
+                              SizedBox(height: 4),
+                              Text(
+                                'بودجه و سند',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      trailing: Expanded(
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: IconButton(
-                              tooltip: 'پشتیبان‌گیری و بازیابی دیتابیس',
-                              icon: const Icon(Icons.backup_outlined),
-                              onPressed: _openBackupDialog,
+                        trailing: Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: IconButton(
+                                tooltip: 'پشتیبان‌گیری و بازیابی دیتابیس',
+                                icon: const Icon(Icons.backup_outlined),
+                                onPressed: _openBackupDialog,
+                              ),
                             ),
                           ),
                         ),
+                        destinations: AppNavigationDestination.items.map((d) {
+                          return NavigationRailDestination(
+                            icon: Icon(d.icon),
+                            selectedIcon: Icon(d.selectedIcon),
+                            label: Text('${d.title} (${d.shortcutLabel})'),
+                          );
+                        }).toList(),
                       ),
-                      destinations:
-                          _destinations.map((d) {
-                            return NavigationRailDestination(
-                              icon: Icon(d.icon),
-                              selectedIcon: Icon(d.selectedIcon),
-                              label: Text('${d.title} (${d.shortcutLabel})'),
-                            );
-                          }).toList(),
+                    if (isDesktop) const VerticalDivider(width: 1),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _selectedIndex,
+                        children: _pages,
+                      ),
                     ),
-                  if (isDesktop) const VerticalDivider(width: 1),
-                  Expanded(
-                    child: IndexedStack(
-                      index: _selectedIndex,
-                      children: _pages,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              bottomNavigationBar:
-                  isDesktop
-                      ? null
-                      : NavigationBar(
-                        selectedIndex: _selectedIndex,
-                        onDestinationSelected: _selectTab,
-                        destinations:
-                            _destinations.map((d) {
-                              return NavigationDestination(
-                                icon: Icon(d.icon),
-                                selectedIcon: Icon(d.selectedIcon),
-                                label: d.title,
-                              );
-                            }).toList(),
-                      ),
             ),
           ),
         ),
@@ -246,24 +193,13 @@ class _MainShellScreenState extends State<MainShellScreen> {
             onDatabaseRestored: () {
               (_issueDocKey.currentState as dynamic)?.refreshData();
               (_allocationKey.currentState as dynamic)?.refreshData();
+              (_personsKey.currentState as dynamic)?.refreshData();
+              (_definitionsKey.currentState as dynamic)?.refreshData();
               (_reportsKey.currentState as dynamic)?.refreshData();
+              (_workItemsKey.currentState as dynamic)?.refreshData();
               (_settingsKey.currentState as dynamic)?.refreshData();
             },
           ),
     );
   }
-}
-
-class _NavDestination {
-  final String title;
-  final String shortcutLabel;
-  final IconData icon;
-  final IconData selectedIcon;
-
-  const _NavDestination({
-    required this.title,
-    required this.shortcutLabel,
-    required this.icon,
-    required this.selectedIcon,
-  });
 }

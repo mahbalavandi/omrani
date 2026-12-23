@@ -9,6 +9,7 @@ import 'package:tankhah/core/utils/currency_formatter.dart';
 import 'package:tankhah/core/utils/configured_persian_date_picker.dart';
 import 'package:tankhah/core/utils/pdf_export.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
+import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
 import 'package:tankhah/features/documents/screens/document_pdf_service.dart';
 import 'package:tankhah/features/documents/screens/filtered_list_pdf_service.dart';
@@ -1100,6 +1101,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        drawer: widget.showAppBar ? appNavigationDrawer(context) : null,
         appBar: widget.showAppBar
             ? AppBar(
                 title: const Text('اسناد مالی ثبت‌شده'),

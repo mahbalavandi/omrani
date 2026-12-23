@@ -3,7 +3,7 @@ import 'package:intl/intl.dart' as intl;
 import 'package:tankhah/core/utils/currency_formatter.dart';
 import 'package:tankhah/core/utils/list_group_positions.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
-import 'package:tankhah/core/widgets/backup_restore_dialog.dart';
+import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
 
 import '../../../core/database/database_service.dart';
@@ -265,11 +265,10 @@ class _AllocationScreenState extends State<AllocationScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        drawer: appNavigationDrawer(context),
         appBar: AppBar(
           title: const Text('تخصیص اعتبار و ثبت اصلاحیه'),
           actions: [
-            if (!isDesktop)
-              BackupRestoreAction(onDatabaseRestored: () => refreshData()),
             IconButton(
               tooltip: 'به‌روزرسانی لیست‌ها و تاریخچه',
               icon: const Icon(Icons.refresh),
