@@ -564,9 +564,7 @@ class _PersonsAccountsScreenState extends State<PersonsAccountsScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         drawer: appNavigationDrawer(context),
-        appBar: AppBar(
-          title: const Text('مدیریت اشخاص و حساب‌های بانکی'),
-        ),
+        appBar: AppBar(title: const Text('مدیریت اشخاص و حساب‌های بانکی')),
         body: isDesktop
             ? Row(
                 children: [
@@ -575,12 +573,31 @@ class _PersonsAccountsScreenState extends State<PersonsAccountsScreen> {
                   Expanded(flex: 3, child: _buildAccountsPane()),
                 ],
               )
-            : Column(
-                children: [
-                  Expanded(flex: 2, child: _buildPersonsPane()),
-                  const Divider(height: 1),
-                  Expanded(flex: 3, child: _buildAccountsPane()),
-                ],
+            : DefaultTabController(
+                length: 3,
+                child: Column(
+                  children: [
+                    const TabBar(
+                      tabs: [
+                        Tab(text: 'فهرست اشخاص', icon: Icon(Icons.people)),
+                        Tab(text: 'شماره‌های تماس', icon: Icon(Icons.call)),
+                        Tab(
+                          text: 'حساب‌های بانکی',
+                          icon: Icon(Icons.account_balance),
+                        ),
+                      ],
+                    ),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          _buildPersonsPane(),
+                          _buildContactsPane(),
+                          _buildBankAccountsPane(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
       ),
     );
@@ -676,114 +693,126 @@ class _PersonsAccountsScreenState extends State<PersonsAccountsScreen> {
   Widget _buildAccountsPane() {
     return Column(
       children: [
-        ListTile(
-          title: const Text(
-            'شماره‌های تماس شخص',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          trailing: IconButton(
-            tooltip: 'افزودن شماره تماس',
-            onPressed: _selectedPersonId == null
-                ? null
-                : () => _showContactDialog(),
-            icon: const Icon(Icons.add_call),
-          ),
-        ),
+        _buildContactsHeader(),
+        Expanded(flex: 2, child: _buildContactsList()),
         const Divider(height: 1),
-        Expanded(
-          flex: 2,
-          child: _contacts.isEmpty
-              ? const Center(child: Text('شماره تماسی ثبت نشده است.'))
-              : ListView.builder(
-                  itemCount: _contacts.length,
-                  itemBuilder: (context, index) {
-                    final contact = _contacts[index];
-                    return ListTile(
-                      dense: true,
-                      title: Text(contact['label'].toString()),
-                      subtitle: SelectableText(
-                        contact['phone_number'].toString(),
-                      ),
-                      trailing: Wrap(
-                        children: [
-                          IconButton(
-                            tooltip: 'ویرایش شماره تماس',
-                            onPressed: () =>
-                                _showContactDialog(existing: contact),
-                            icon: const Icon(Icons.edit_outlined),
-                          ),
-                          IconButton(
-                            tooltip: 'حذف شماره تماس',
-                            onPressed: () => _deleteContact(contact),
-                            icon: const Icon(Icons.delete_outline),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-        ),
-        const Divider(height: 1),
-        ListTile(
-          title: const Text(
-            'حساب‌های بانکی شخص',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          trailing: ElevatedButton.icon(
-            onPressed: _selectedPersonId == null
-                ? null
-                : () => _showAccountDialog(),
-            icon: const Icon(Icons.add_card),
-            label: const Text('حساب جدید'),
-          ),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          flex: 3,
-          child: _accounts.isEmpty
-              ? const Center(child: Text('حسابی برای این شخص ثبت نشده است.'))
-              : ListView.builder(
-                  itemCount: _accounts.length,
-                  itemBuilder: (context, index) {
-                    final account = _accounts[index];
-                    return Card(
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      child: ListTile(
-                        leading: const Icon(
-                          Icons.account_balance,
-                          color: Colors.teal,
-                        ),
-                        title: Text(
-                          'بانک ${account['bank_name']} - حساب: ${account['account_number'] ?? '-'}',
-                        ),
-                        subtitle: SelectableText(
-                          'شبا: ${account['sheba_number']}',
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'ویرایش حساب',
-                              icon: const Icon(Icons.edit, color: Colors.blue),
-                              onPressed: () =>
-                                  _showAccountDialog(existing: account),
-                            ),
-                            IconButton(
-                              tooltip: 'حذف حساب',
-                              icon: const Icon(Icons.delete, color: Colors.red),
-                              onPressed: () => _deleteAccount(account),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
+        _buildAccountsHeader(),
+        Expanded(flex: 3, child: _buildAccountsList()),
       ],
     );
   }
+
+  Widget _buildContactsPane() => Column(
+    children: [
+      _buildContactsHeader(),
+      Expanded(child: _buildContactsList()),
+    ],
+  );
+
+  Widget _buildContactsHeader() => Column(
+    children: [
+      ListTile(
+        title: const Text(
+          'شماره‌های تماس شخص',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        trailing: IconButton(
+          tooltip: 'افزودن شماره تماس',
+          onPressed: _selectedPersonId == null
+              ? null
+              : () => _showContactDialog(),
+          icon: const Icon(Icons.add_call),
+        ),
+      ),
+      const Divider(height: 1),
+    ],
+  );
+
+  Widget _buildContactsList() => _contacts.isEmpty
+      ? const Center(child: Text('شماره تماسی ثبت نشده است.'))
+      : ListView.builder(
+          itemCount: _contacts.length,
+          itemBuilder: (context, index) {
+            final contact = _contacts[index];
+            return ListTile(
+              dense: true,
+              title: Text(contact['label'].toString()),
+              subtitle: SelectableText(contact['phone_number'].toString()),
+              trailing: Wrap(
+                children: [
+                  IconButton(
+                    tooltip: 'ویرایش شماره تماس',
+                    onPressed: () => _showContactDialog(existing: contact),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'حذف شماره تماس',
+                    onPressed: () => _deleteContact(contact),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+
+  Widget _buildBankAccountsPane() => Column(
+    children: [
+      _buildAccountsHeader(),
+      Expanded(child: _buildAccountsList()),
+    ],
+  );
+
+  Widget _buildAccountsHeader() => Column(
+    children: [
+      ListTile(
+        title: const Text(
+          'حساب‌های بانکی شخص',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        trailing: ElevatedButton.icon(
+          onPressed: _selectedPersonId == null
+              ? null
+              : () => _showAccountDialog(),
+          icon: const Icon(Icons.add_card),
+          label: const Text('حساب جدید'),
+        ),
+      ),
+      const Divider(height: 1),
+    ],
+  );
+
+  Widget _buildAccountsList() => _accounts.isEmpty
+      ? const Center(child: Text('حسابی برای این شخص ثبت نشده است.'))
+      : ListView.builder(
+          itemCount: _accounts.length,
+          itemBuilder: (context, index) {
+            final account = _accounts[index];
+            return Card(
+              margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: ListTile(
+                leading: const Icon(Icons.account_balance, color: Colors.teal),
+                title: Text(
+                  'بانک ${account['bank_name']} - حساب: ${account['account_number'] ?? '-'}',
+                ),
+                subtitle: SelectableText('شبا: ${account['sheba_number']}'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'ویرایش حساب',
+                      icon: const Icon(Icons.edit, color: Colors.blue),
+                      onPressed: () => _showAccountDialog(existing: account),
+                    ),
+                    IconButton(
+                      tooltip: 'حذف حساب',
+                      icon: const Icon(Icons.delete, color: Colors.red),
+                      onPressed: () => _deleteAccount(account),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
 }

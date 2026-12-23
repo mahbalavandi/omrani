@@ -233,7 +233,8 @@ void main() {
     expect(find.text('گزینه 29'), findsWidgets);
     expect(find.text('مقدار رنگی', findRichText: true), findsOneWidget);
     final tiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
-    expect(tiles.any((tile) => tile.selected), isTrue);
+    final selectedTile = tiles.singleWhere((tile) => tile.selected);
+    expect(selectedTile.selectedTileColor, isNotNull);
     final selectedRect = tester.getRect(find.text('گزینه 29').last);
     expect(selectedRect.top, greaterThanOrEqualTo(0));
     expect(selectedRect.bottom, lessThanOrEqualTo(600));
