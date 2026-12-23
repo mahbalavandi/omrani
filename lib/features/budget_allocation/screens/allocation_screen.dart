@@ -41,6 +41,11 @@ class _AllocationScreenState extends State<AllocationScreen> {
   String _historySortBy = 'project_title';
   bool _historySortAscending = true;
 
+  int get _activeHistoryFilterCount =>
+      (_historyProjectId == null ? 0 : 1) +
+      (_historyResourceId == null ? 0 : 1) +
+      (_historyFaslId == null ? 0 : 1);
+
   @override
   void initState() {
     super.initState();
@@ -182,6 +187,145 @@ class _AllocationScreenState extends State<AllocationScreen> {
     );
   }
 
+  Future<void> _showHistoryFilters() async {
+    var projectId = _historyProjectId;
+    var resourceId = _historyResourceId;
+    var faslId = _historyFaslId;
+    var sortBy = _historySortBy;
+    var sortAscending = _historySortAscending;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.75,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'فیلتر و مرتب‌سازی تاریخچه',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'بستن',
+                      onPressed: () => Navigator.pop(sheetContext),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                const Divider(),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      _historyFilter(
+                        label: 'پروژه',
+                        rows: _projects,
+                        selectedId: projectId,
+                        onChanged: (value) =>
+                            setSheetState(() => projectId = value),
+                      ),
+                      const SizedBox(height: 12),
+                      _historyFilter(
+                        label: 'منبع مالی',
+                        rows: _resources,
+                        selectedId: resourceId,
+                        onChanged: (value) =>
+                            setSheetState(() => resourceId = value),
+                      ),
+                      const SizedBox(height: 12),
+                      _historyFilter(
+                        label: 'فصل',
+                        rows: _fasls,
+                        selectedId: faslId,
+                        onChanged: (value) =>
+                            setSheetState(() => faslId = value),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey(sortBy),
+                        initialValue: sortBy,
+                        decoration: const InputDecoration(
+                          labelText: 'مرتب‌سازی بر اساس',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'project_title',
+                            child: Text('پروژه'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'resource_title',
+                            child: Text('منبع مالی'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'fasl_title',
+                            child: Text('فصل'),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setSheetState(() => sortBy = value);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('مرتب‌سازی صعودی'),
+                        value: sortAscending,
+                        onChanged: (value) =>
+                            setSheetState(() => sortAscending = value),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: () => setSheetState(() {
+                        projectId = null;
+                        resourceId = null;
+                        faslId = null;
+                        sortBy = 'project_title';
+                        sortAscending = true;
+                      }),
+                      child: const Text('پاک‌کردن فیلترها'),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () {
+                        setState(() {
+                          _historyProjectId = projectId;
+                          _historyResourceId = resourceId;
+                          _historyFaslId = faslId;
+                          _historySortBy = sortBy;
+                          _historySortAscending = sortAscending;
+                        });
+                        Navigator.pop(sheetContext);
+                      },
+                      child: const Text('اعمال'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   int? _selectionOrFirst(List rows, int? selectedId) {
     if (selectedId != null && rows.any((row) => row['id'] == selectedId)) {
       return selectedId;
@@ -264,34 +408,44 @@ class _AllocationScreenState extends State<AllocationScreen> {
 
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Scaffold(
-        drawer: appNavigationDrawer(context),
-        appBar: AppBar(
-          title: const Text('تخصیص اعتبار و ثبت اصلاحیه'),
-          actions: [
-            IconButton(
-              tooltip: 'به‌روزرسانی لیست‌ها و تاریخچه',
-              icon: const Icon(Icons.refresh),
-              onPressed: refreshData,
-            ),
-          ],
-        ),
-        body: isDesktop
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 2, child: _buildAllocationForm()),
-                  const VerticalDivider(width: 1),
-                  Expanded(flex: 3, child: _buildHistoryList()),
-                ],
-              )
-            : Column(
-                children: [
-                  Expanded(flex: 3, child: _buildAllocationForm()),
-                  const Divider(height: 1),
-                  Expanded(flex: 2, child: _buildHistoryList()),
-                ],
+      child: DefaultTabController(
+        length: 2,
+        child: Scaffold(
+          drawer: appNavigationDrawer(context),
+          appBar: AppBar(
+            title: const Text('تخصیص اعتبار و ثبت اصلاحیه'),
+            actions: [
+              IconButton(
+                tooltip: 'به‌روزرسانی لیست‌ها و تاریخچه',
+                icon: const Icon(Icons.refresh),
+                onPressed: refreshData,
               ),
+            ],
+            bottom: isDesktop
+                ? null
+                : const TabBar(
+                    tabs: [
+                      Tab(icon: Icon(Icons.add_card), text: 'ثبت تخصیص'),
+                      Tab(icon: Icon(Icons.history), text: 'تاریخچه'),
+                    ],
+                  ),
+          ),
+          body: isDesktop
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 2, child: _buildAllocationForm()),
+                    const VerticalDivider(width: 1),
+                    Expanded(flex: 3, child: _buildHistoryList()),
+                  ],
+                )
+              : TabBarView(
+                  children: [
+                    _buildAllocationForm(),
+                    _buildHistoryList(compact: true),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -453,7 +607,7 @@ class _AllocationScreenState extends State<AllocationScreen> {
     );
   }
 
-  Widget _buildHistoryList() {
+  Widget _buildHistoryList({bool compact = false}) {
     final visibleHistory = _visibleHistory;
     final designPositions = consecutiveGroupPositions(
       visibleHistory,
@@ -466,10 +620,35 @@ class _AllocationScreenState extends State<AllocationScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'تاریخچه تخصیص‌ها و اصلاحیه‌ها',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-          ),
+          compact
+              ? Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'تاریخچه تخصیص‌ها و اصلاحیه‌ها',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: _activeHistoryFilterCount == 0
+                          ? 'فیلترها و مرتب‌سازی'
+                          : 'فیلترها و مرتب‌سازی ($_activeHistoryFilterCount فعال)',
+                      onPressed: _showHistoryFilters,
+                      icon: Badge(
+                        isLabelVisible: _activeHistoryFilterCount > 0,
+                        label: Text('$_activeHistoryFilterCount'),
+                        child: const Icon(Icons.tune),
+                      ),
+                    ),
+                  ],
+                )
+              : const Text(
+                  'تاریخچه تخصیص‌ها و اصلاحیه‌ها',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
           const Divider(),
           TextField(
             controller: _historySearchCtrl,
@@ -488,82 +667,82 @@ class _AllocationScreenState extends State<AllocationScreen> {
             ),
             onChanged: (_) => setState(() {}),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              SizedBox(
-                width: 190,
-                child: _historyFilter(
-                  label: 'پروژه',
-                  rows: _projects,
-                  selectedId: _historyProjectId,
-                  onChanged: (value) =>
-                      setState(() => _historyProjectId = value),
-                ),
-              ),
-              SizedBox(
-                width: 170,
-                child: _historyFilter(
-                  label: 'منبع مالی',
-                  rows: _resources,
-                  selectedId: _historyResourceId,
-                  onChanged: (value) =>
-                      setState(() => _historyResourceId = value),
-                ),
-              ),
-              SizedBox(
-                width: 170,
-                child: _historyFilter(
-                  label: 'فصل',
-                  rows: _fasls,
-                  selectedId: _historyFaslId,
-                  onChanged: (value) => setState(() => _historyFaslId = value),
-                ),
-              ),
-              SizedBox(
-                width: 170,
-                child: DropdownButtonFormField<String>(
-                  value: _historySortBy,
-                  decoration: const InputDecoration(
-                    labelText: 'مرتب‌سازی بر اساس',
-                    border: OutlineInputBorder(),
+          if (!compact) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                SizedBox(
+                  width: 190,
+                  child: _historyFilter(
+                    label: 'پروژه',
+                    rows: _projects,
+                    selectedId: _historyProjectId,
+                    onChanged: (value) =>
+                        setState(() => _historyProjectId = value),
                   ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'project_title',
-                      child: Text('پروژه'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'resource_title',
-                      child: Text('منبع مالی'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'fasl_title',
-                      child: Text('فصل'),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => _historySortBy = value);
-                    }
-                  },
                 ),
-              ),
-              IconButton(
-                tooltip: _historySortAscending ? 'صعودی' : 'نزولی',
-                onPressed: () => setState(
-                  () => _historySortAscending = !_historySortAscending,
+                SizedBox(
+                  width: 170,
+                  child: _historyFilter(
+                    label: 'منبع مالی',
+                    rows: _resources,
+                    selectedId: _historyResourceId,
+                    onChanged: (value) =>
+                        setState(() => _historyResourceId = value),
+                  ),
                 ),
-                icon: Icon(
-                  _historySortAscending
-                      ? Icons.arrow_upward
-                      : Icons.arrow_downward,
+                SizedBox(
+                  width: 170,
+                  child: _historyFilter(
+                    label: 'فصل',
+                    rows: _fasls,
+                    selectedId: _historyFaslId,
+                    onChanged: (value) =>
+                        setState(() => _historyFaslId = value),
+                  ),
                 ),
-              ),
-            ],
-          ),
+                SizedBox(
+                  width: 170,
+                  child: DropdownButtonFormField<String>(
+                    value: _historySortBy,
+                    decoration: const InputDecoration(
+                      labelText: 'مرتب‌سازی بر اساس',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'project_title',
+                        child: Text('پروژه'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'resource_title',
+                        child: Text('منبع مالی'),
+                      ),
+                      DropdownMenuItem(value: 'fasl_title', child: Text('فصل')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _historySortBy = value);
+                      }
+                    },
+                  ),
+                ),
+                IconButton(
+                  tooltip: _historySortAscending ? 'صعودی' : 'نزولی',
+                  onPressed: () => setState(
+                    () => _historySortAscending = !_historySortAscending,
+                  ),
+                  icon: Icon(
+                    _historySortAscending
+                        ? Icons.arrow_upward
+                        : Icons.arrow_downward,
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 8),
           Expanded(
             child: visibleHistory.isEmpty
