@@ -6,7 +6,7 @@ import 'package:tankhah/core/database/database_service.dart';
 import 'package:tankhah/core/utils/currency_formatter.dart';
 import 'package:tankhah/core/utils/configured_persian_date_picker.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
-import 'package:tankhah/core/widgets/backup_restore_dialog.dart';
+import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
 import 'package:tankhah/features/documents/screens/documents_list_screen.dart';
 
@@ -680,6 +680,7 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
           child: Directionality(
             textDirection: TextDirection.rtl,
             child: Scaffold(
+              drawer: widget.showAppBar ? appNavigationDrawer(context) : null,
               appBar: widget.showAppBar
                   ? AppBar(
                       title: Text(
@@ -702,10 +703,6 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ),
-                          ),
-                        if (!isDesktop)
-                          BackupRestoreAction(
-                            onDatabaseRestored: () => refreshData(),
                           ),
                         IconButton(
                           tooltip: 'به‌روزرسانی اطلاعات',
@@ -1057,19 +1054,42 @@ class _IssueDocumentScreenState extends State<IssueDocumentScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'ردیف‌های خدمات/خرید و مصرف بودجه',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                ElevatedButton.icon(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 520;
+                final addButton = ElevatedButton.icon(
                   onPressed: _liveBalances.isEmpty ? null : _addNewRow,
                   icon: const Icon(Icons.add),
-                  label: const Text('افزودن ردیف (Alt+N)'),
-                ),
-              ],
+                  label: Text(
+                    compact ? 'افزودن ردیف' : 'افزودن ردیف (Alt+N)',
+                  ),
+                );
+                const heading = Text(
+                  'ردیف‌های خدمات/خرید و مصرف بودجه',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                );
+                return compact
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          heading,
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Tooltip(
+                              message: 'میان‌بر: Alt+N',
+                              child: addButton,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          const Expanded(child: heading),
+                          addButton,
+                        ],
+                      );
+              },
             ),
             if (_selectedPersonId != null && _workItems.isEmpty)
               const Padding(

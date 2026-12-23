@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:tankhah/core/widgets/backup_restore_dialog.dart';
+import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 import 'package:tankhah/core/utils/list_group_positions.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
 import 'package:tankhah/features/base_definitions/widgets/definition_filter_bar.dart';
@@ -95,6 +95,8 @@ class _BaseDefinitionsScreenState extends State<BaseDefinitionsScreen>
     });
   }
 
+  Future<void> refreshData() => _refreshAll();
+
   void _showMessage(String msg, {bool isError = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -152,11 +154,10 @@ class _BaseDefinitionsScreenState extends State<BaseDefinitionsScreen>
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        drawer: appNavigationDrawer(context),
         appBar: AppBar(
           title: const Text('تعاریف پایه (سال مالی، طرح، پروژه، منبع، فصل)'),
           actions: [
-            if (MediaQuery.sizeOf(context).width <= 850)
-              BackupRestoreAction(onDatabaseRestored: () => _refreshAll()),
             IconButton(
               tooltip: 'به‌روزرسانی فهرست‌ها',
               icon: const Icon(Icons.refresh),

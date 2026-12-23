@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:tankhah/core/widgets/backup_restore_dialog.dart';
+import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 import 'package:tankhah/features/documents/screens/documents_list_screen.dart';
 import 'package:tankhah/features/documents/screens/issue_document_screen.dart';
 
@@ -55,6 +55,7 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        drawer: appNavigationDrawer(context),
         appBar: AppBar(
           title: const Text('صدور سند'),
           bottom: TabBar(
@@ -75,8 +76,6 @@ class _DocumentsWorkspaceScreenState extends State<DocumentsWorkspaceScreen>
                   ),
                 ),
               ),
-            if (!isDesktop)
-              BackupRestoreAction(onDatabaseRestored: refreshData),
             IconButton(
               tooltip: 'به‌روزرسانی اطلاعات',
               onPressed: _refreshCurrentTab,

@@ -4,7 +4,7 @@ import 'package:tankhah/core/database/database_service.dart';
 import 'package:tankhah/core/utils/pdf_export.dart';
 import 'package:tankhah/core/utils/list_group_positions.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
-import 'package:tankhah/core/widgets/backup_restore_dialog.dart';
+import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 import 'package:tankhah/features/reports/utils/budget_report_filters.dart';
 import 'package:tankhah/features/reports/screens/budget_report_pdf_service.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
@@ -511,6 +511,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       child: DefaultTabController(
         length: 2,
         child: Scaffold(
+          drawer: appNavigationDrawer(context),
           appBar: AppBar(
             title: const Text('گزارش مانده منابع و تعهدات'),
             actions: [
@@ -558,8 +559,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ],
                 icon: const Icon(Icons.picture_as_pdf_outlined),
               ),
-              if (MediaQuery.sizeOf(context).width <= 850)
-                BackupRestoreAction(onDatabaseRestored: _loadReports),
             ],
             bottom: const TabBar(
               isScrollable: true,

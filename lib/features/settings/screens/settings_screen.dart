@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
+import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 import 'package:tankhah/core/database/database_service.dart';
 import 'package:tankhah/core/utils/currency_formatter.dart';
 import 'package:tankhah/core/utils/pdf_font_catalog.dart';
@@ -577,6 +578,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
+          drawer: appNavigationDrawer(context),
           appBar: AppBar(
             title: const Text('تنظیمات برنامه'),
             bottom: const TabBar(

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart' as intl;
 import 'package:tankhah/core/database/database_service.dart';
 import 'package:tankhah/core/utils/currency_formatter.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
+import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 import 'package:tankhah/core/widgets/searchable_dropdown.dart';
 import 'package:tankhah/features/documents/screens/filtered_list_pdf_service.dart';
 import 'package:tankhah/features/documents/widgets/purchase_receipt_summary_dialog.dart';
@@ -2210,6 +2211,7 @@ class _WorkItemsScreenState extends State<WorkItemsScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        drawer: appNavigationDrawer(context),
         appBar: AppBar(
           title: const Text('خدمات/خریدها و مانده پرداخت'),
           actions: [
