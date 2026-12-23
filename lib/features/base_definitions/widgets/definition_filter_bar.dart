@@ -60,6 +60,7 @@ class DefinitionFilterBar extends StatelessWidget {
   final List<Map<String, dynamic>> projects;
   final bool showDesign;
   final bool showProject;
+  final bool showSearch;
   final int? fiscalYearId;
   final int? designId;
   final int? projectId;
@@ -76,6 +77,7 @@ class DefinitionFilterBar extends StatelessWidget {
     required this.projects,
     required this.showDesign,
     required this.showProject,
+    this.showSearch = true,
     required this.fiscalYearId,
     required this.designId,
     required this.projectId,
@@ -88,29 +90,22 @@ class DefinitionFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final selectedFiscalYearId = fiscalYears.any(
-      (item) => item['id'] == fiscalYearId,
-    )
+    final selectedFiscalYearId =
+        fiscalYears.any((item) => item['id'] == fiscalYearId)
         ? fiscalYearId
         : null;
     final filteredDesigns = fiscalYearId == null
         ? designs
         : designs.where((item) => item['fiscal_year_id'] == fiscalYearId);
-    final selectedDesignId = filteredDesigns.any(
-      (item) => item['id'] == designId,
-    )
-        ? designId
-        : null;
+    final selectedDesignId =
+        filteredDesigns.any((item) => item['id'] == designId) ? designId : null;
     final filteredProjects = projects.where(
       (item) =>
-          (fiscalYearId == null ||
-              item['fiscal_year_id'] == fiscalYearId) &&
-          (selectedDesignId == null ||
-              item['design_id'] == selectedDesignId),
+          (fiscalYearId == null || item['fiscal_year_id'] == fiscalYearId) &&
+          (selectedDesignId == null || item['design_id'] == selectedDesignId),
     );
-    final selectedProjectId = filteredProjects.any(
-      (item) => item['id'] == projectId,
-    )
+    final selectedProjectId =
+        filteredProjects.any((item) => item['id'] == projectId)
         ? projectId
         : null;
 
@@ -125,19 +120,20 @@ class DefinitionFilterBar extends StatelessWidget {
           spacing: 10,
           runSpacing: 10,
           children: [
-            SizedBox(
-              width: width,
-              child: TextField(
-                controller: searchController,
-                onChanged: onQueryChanged,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  labelText: 'جستجو در فهرست',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+            if (showSearch)
+              SizedBox(
+                width: width,
+                child: TextField(
+                  controller: searchController,
+                  onChanged: onQueryChanged,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    labelText: 'جستجو در فهرست',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
               ),
-            ),
             SizedBox(
               width: 190,
               child: DropdownButtonFormField<int?>(
@@ -174,10 +170,7 @@ class DefinitionFilterBar extends StatelessWidget {
                 selectedItemBuilder: (context) => [
                   const Align(
                     alignment: AlignmentDirectional.centerEnd,
-                    child: Text(
-                      'همه سال‌های مالی',
-                      textAlign: TextAlign.right,
-                    ),
+                    child: Text('همه سال‌های مالی', textAlign: TextAlign.right),
                   ),
                   ...fiscalYears.map(
                     (item) => Align(

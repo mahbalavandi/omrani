@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' as intl;
 import 'package:tankhah/core/widgets/app_navigation_drawer.dart';
 import 'package:tankhah/core/utils/list_group_positions.dart';
 import 'package:tankhah/core/widgets/alternating_border_card.dart';
@@ -31,6 +32,7 @@ class _BaseDefinitionsScreenState extends State<BaseDefinitionsScreen>
   List<Map<String, dynamic>> _fasls = [];
   List<Map<String, dynamic>> _paymentTypes = [];
   List<Map<String, dynamic>> _assignments = [];
+  List<Map<String, dynamic>> _budgetBalances = [];
 
   @override
   void initState() {
@@ -82,6 +84,7 @@ class _BaseDefinitionsScreenState extends State<BaseDefinitionsScreen>
       JOIN projects p ON a.project_id = p.id
       JOIN designs d ON p.design_id = d.id
     ''');
+    final budgetBalances = await db.query('budget_balances');
 
     if (!mounted) return;
     setState(() {
@@ -92,6 +95,7 @@ class _BaseDefinitionsScreenState extends State<BaseDefinitionsScreen>
       _fasls = fasls;
       _paymentTypes = paymentTypes;
       _assignments = assignments;
+      _budgetBalances = budgetBalances;
     });
   }
 
@@ -205,6 +209,7 @@ class _BaseDefinitionsScreenState extends State<BaseDefinitionsScreen>
               fiscalYears: _fiscalYears,
               designs: _designs,
               items: _projects,
+              budgetBalances: _budgetBalances,
               onSaved: _refreshAll,
               onNotify: _showMessage,
               onDelete: (id, label) => _deleteWithConfirm(
@@ -797,6 +802,7 @@ class _ProjectTab extends StatefulWidget {
   final List<Map<String, dynamic>> fiscalYears;
   final List<Map<String, dynamic>> designs;
   final List<Map<String, dynamic>> items;
+  final List<Map<String, dynamic>> budgetBalances;
   final VoidCallback onSaved;
   final void Function(String, {bool isError}) onNotify;
   final void Function(int id, String label) onDelete;
@@ -805,6 +811,7 @@ class _ProjectTab extends StatefulWidget {
     required this.fiscalYears,
     required this.designs,
     required this.items,
+    required this.budgetBalances,
     required this.onSaved,
     required this.onNotify,
     required this.onDelete,
@@ -827,6 +834,7 @@ class _ProjectTabState extends State<_ProjectTab> {
   int? _selectedDesignId;
   int? _filterFyId;
   int? _filterDesignId;
+  bool _isSearchExpanded = false;
 
   @override
   void dispose() {
@@ -842,7 +850,7 @@ class _ProjectTabState extends State<_ProjectTab> {
     super.dispose();
   }
 
-  Future<void> _addProject() async {
+  Future<bool> _addProject() async {
     final designId =
         _selectedDesignId ??
         (widget.designs.isNotEmpty ? widget.designs.first['id'] as int : null);
@@ -850,7 +858,7 @@ class _ProjectTabState extends State<_ProjectTab> {
       FocusScope.of(context)
           .requestFocus(designId == null ? _designFocusNode : _titleFocusNode);
       widget.onNotify('طرح والد و عنوان پروژه الزامی است.', isError: true);
-      return;
+      return false;
     }
     final db = await DatabaseService.instance.database;
     await db.insert('projects', {
@@ -861,7 +869,7 @@ class _ProjectTabState extends State<_ProjectTab> {
       'project_type': _typeCtrl.text.trim(),
       'execution_method': _methodCtrl.text.trim(),
     });
-    if (!mounted) return;
+    if (!mounted) return false;
     _codeCtrl.clear();
     _titleCtrl.clear();
     _shortTitleCtrl.clear();
@@ -870,6 +878,206 @@ class _ProjectTabState extends State<_ProjectTab> {
     widget.onSaved();
     widget.onNotify('پروژه جدید ثبت شد.');
     _codeFocusNode.requestFocus();
+    return true;
+  }
+
+  Future<void> _showAddProjectDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('افزودن پروژه جدید'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: _projectFields(),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('بستن'),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                if (await _addProject() && dialogContext.mounted) {
+                  Navigator.pop(dialogContext);
+                }
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('ثبت پروژه'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _projectFields() => [
+    DropdownButtonFormField<int>(
+      focusNode: _designFocusNode,
+      isExpanded: true,
+      value:
+          _selectedDesignId ??
+          (widget.designs.isNotEmpty
+              ? widget.designs.first['id'] as int
+              : null),
+      decoration: const InputDecoration(
+        labelText: 'طرح',
+        border: OutlineInputBorder(),
+      ),
+      items: widget.designs
+          .map(
+            (design) => DropdownMenuItem<int>(
+              alignment: AlignmentDirectional.centerEnd,
+              value: design['id'] as int,
+              child: Text(
+                '${design['title']} (${design['fiscal_year_title']})',
+                textAlign: TextAlign.right,
+                softWrap: true,
+              ),
+            ),
+          )
+          .toList(),
+      selectedItemBuilder: (context) => widget.designs
+          .map(
+            (design) => Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                '${design['short_title']?.toString().isNotEmpty == true ? design['short_title'] : design['title']} (${design['fiscal_year_title']})',
+                textAlign: TextAlign.right,
+                softWrap: true,
+              ),
+            ),
+          )
+          .toList(),
+      onChanged: (value) => setState(() => _selectedDesignId = value),
+    ),
+    TextField(
+      controller: _codeCtrl,
+      focusNode: _codeFocusNode,
+      decoration: const InputDecoration(
+        labelText: 'کد پروژه',
+        border: OutlineInputBorder(),
+      ),
+    ),
+    TextField(
+      controller: _titleCtrl,
+      focusNode: _titleFocusNode,
+      decoration: const InputDecoration(
+        labelText: 'عنوان پروژه',
+        border: OutlineInputBorder(),
+      ),
+    ),
+    TextField(
+      controller: _shortTitleCtrl,
+      decoration: const InputDecoration(
+        labelText: 'عنوان خلاصه (اختیاری)',
+        border: OutlineInputBorder(),
+      ),
+    ),
+    TextField(
+      controller: _typeCtrl,
+      decoration: const InputDecoration(
+        labelText: 'نوع پروژه',
+        border: OutlineInputBorder(),
+      ),
+    ),
+    TextField(
+      controller: _methodCtrl,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _addProject(),
+      decoration: const InputDecoration(
+        labelText: 'روش اجرا',
+        border: OutlineInputBorder(),
+      ),
+    ),
+  ].expand((field) => [field, const SizedBox(height: 12)]).toList();
+
+  Widget _projectFilterBar({
+    required bool showSearch,
+    StateSetter? setDialogState,
+  }) {
+    void updateFilters(VoidCallback update) {
+      setState(update);
+      setDialogState?.call(() {});
+    }
+
+    return DefinitionFilterBar(
+      fiscalYears: widget.fiscalYears,
+      designs: widget.designs,
+      projects: const [],
+      showDesign: true,
+      showProject: false,
+      showSearch: showSearch,
+      fiscalYearId: _filterFyId,
+      designId: _filterDesignId,
+      projectId: null,
+      searchController: _searchCtrl,
+      onFiscalYearChanged: (value) => updateFilters(() {
+        _filterFyId = value;
+        _filterDesignId = null;
+      }),
+      onDesignChanged: (value) => updateFilters(() => _filterDesignId = value),
+      onProjectChanged: (_) {},
+      onQueryChanged: (_) => setState(() {}),
+    );
+  }
+
+  Future<void> _showProjectFilters() => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDialogState) => AlertDialog(
+        title: const Text('فیلتر پروژه‌ها'),
+        content: SizedBox(
+          width: 520,
+          child: _projectFilterBar(
+            showSearch: false,
+            setDialogState: setDialogState,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _filterFyId = null;
+                _filterDesignId = null;
+              });
+              setDialogState(() {});
+            },
+            child: const Text('پاک‌کردن فیلترها'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('اعمال'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Map<String, double> _projectBudgetMetrics(int projectId) {
+    final rows = widget.budgetBalances.where(
+      (row) => row['project_id'] == projectId,
+    );
+    return {
+      'allocated': rows.fold<double>(
+        0,
+        (sum, row) => sum + (row['total_allocated'] as num).toDouble(),
+      ),
+      'consumed': rows.fold<double>(
+        0,
+        (sum, row) => sum + (row['total_consumed'] as num).toDouble(),
+      ),
+      'remaining': rows.fold<double>(
+        0,
+        (sum, row) => sum + (row['remaining_balance'] as num).toDouble(),
+      ),
+    };
   }
 
   Future<void> _editProject(Map<String, dynamic> p) async {
@@ -1036,186 +1244,286 @@ class _ProjectTabState extends State<_ProjectTab> {
       (item) => item['design_id'],
     );
 
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(compact ? 8 : 16),
       child: Column(
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              SizedBox(
-                width: MediaQuery.sizeOf(context).width < 600
-                    ? MediaQuery.sizeOf(context).width - 64
-                    : 380,
-                child: DropdownButtonFormField<int>(
-                  focusNode: _designFocusNode,
-                  isExpanded: true,
-                  value: effectiveDesignId,
-                  decoration: const InputDecoration(
-                    labelText: 'طرح',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: widget.designs
-                      .map(
-                        (d) => DropdownMenuItem<int>(
-                          alignment: AlignmentDirectional.centerEnd,
-                          value: d['id'] as int,
-                          child: Text(
-                            '${d['title']} (${d['fiscal_year_title']})',
-                            textAlign: TextAlign.right,
-                            softWrap: true,
+          if (compact)
+            _buildCompactActions()
+          else
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                SizedBox(
+                  width: 380,
+                  child: DropdownButtonFormField<int>(
+                    focusNode: _designFocusNode,
+                    isExpanded: true,
+                    value: effectiveDesignId,
+                    decoration: const InputDecoration(
+                      labelText: 'طرح',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: widget.designs
+                        .map(
+                          (d) => DropdownMenuItem<int>(
+                            alignment: AlignmentDirectional.centerEnd,
+                            value: d['id'] as int,
+                            child: Text(
+                              '${d['title']} (${d['fiscal_year_title']})',
+                              textAlign: TextAlign.right,
+                              softWrap: true,
+                            ),
                           ),
-                        ),
-                      )
-                      .toList(),
-                  selectedItemBuilder: (context) => widget.designs
-                      .map(
-                        (d) => Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: Text(
-                            '${d['short_title']?.toString().isNotEmpty == true ? d['short_title'] : d['title']} (${d['fiscal_year_title']})',
-                            textAlign: TextAlign.right,
-                            softWrap: true,
+                        )
+                        .toList(),
+                    selectedItemBuilder: (context) => widget.designs
+                        .map(
+                          (d) => Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Text(
+                              '${d['short_title']?.toString().isNotEmpty == true ? d['short_title'] : d['title']} (${d['fiscal_year_title']})',
+                              textAlign: TextAlign.right,
+                              softWrap: true,
+                            ),
                           ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) => setState(() => _selectedDesignId = v),
-                ),
-              ),
-              SizedBox(
-                width: 130,
-                child: TextField(
-                  controller: _codeCtrl,
-                  focusNode: _codeFocusNode,
-                  decoration: const InputDecoration(
-                    labelText: 'کد پروژه',
-                    border: OutlineInputBorder(),
+                        )
+                        .toList(),
+                    onChanged: (v) => setState(() => _selectedDesignId = v),
                   ),
                 ),
-              ),
-              SizedBox(
-                width: 260,
-                child: TextField(
-                  controller: _titleCtrl,
-                  focusNode: _titleFocusNode,
-                  decoration: const InputDecoration(
-                    labelText: 'عنوان پروژه',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 220,
-                child: TextField(
-                  controller: _shortTitleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'عنوان خلاصه (اختیاری)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 160,
-                child: TextField(
-                  controller: _typeCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'نوع پروژه',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 160,
-                child: TextField(
-                  controller: _methodCtrl,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _addProject(),
-                  decoration: const InputDecoration(
-                    labelText: 'روش اجرا',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ),
-              FilledButton.icon(
-                onPressed: _addProject,
-                icon: const Icon(Icons.add),
-                label: const Text('ثبت پروژه'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          DefinitionFilterBar(
-            fiscalYears: widget.fiscalYears,
-            designs: widget.designs,
-            projects: const [],
-            showDesign: true,
-            showProject: false,
-            fiscalYearId: _filterFyId,
-            designId: _filterDesignId,
-            projectId: null,
-            searchController: _searchCtrl,
-            onFiscalYearChanged: (value) => setState(() {
-              _filterFyId = value;
-              _filterDesignId = null;
-            }),
-            onDesignChanged: (value) => setState(() => _filterDesignId = value),
-            onProjectChanged: (_) {},
-            onQueryChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: ListView.builder(
-              itemCount: filteredItems.length,
-              itemBuilder: (context, index) {
-                final p = filteredItems[index];
-                final id = p['id'] as int;
-                final label = p['title'].toString();
-                final compact = MediaQuery.sizeOf(context).width < 600;
-                final rowColor = _alternatingRowColor(
-                  context,
-                  designPositions[index].groupIndex,
-                );
-                return AlternatingBorderCard(
-                  color: rowColor,
-                  borderColor: alternatingBorderColor(
-                    context,
-                    index,
-                    backgroundColor: rowColor,
-                  ),
-                  child: ListTile(
-                    title: Text(
-                      '${compact && (p['short_title']?.toString().isNotEmpty ?? false) ? p['short_title'] : label}'
-                      '${p['code'] != null && p['code'].toString().isNotEmpty ? ' (${p['code']})' : ''}',
-                    ),
-                    subtitle: Text(
-                      '${compact && (p['short_title']?.toString().isNotEmpty ?? false) ? '$label | ' : ''}طرح: ${p['design_title']} | سال: ${p['fiscal_year_title']} | نوع: ${p['project_type'] ?? '-'} | اجرا: ${p['execution_method'] ?? '-'}',
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'ویرایش',
-                          icon: const Icon(Icons.edit, color: Colors.blue),
-                          onPressed: () => _editProject(p),
-                        ),
-                        IconButton(
-                          tooltip: 'حذف',
-                          icon: const Icon(Icons.delete, color: Colors.red),
-                          onPressed: () => widget.onDelete(id, label),
-                        ),
-                      ],
+                SizedBox(
+                  width: 130,
+                  child: TextField(
+                    controller: _codeCtrl,
+                    focusNode: _codeFocusNode,
+                    decoration: const InputDecoration(
+                      labelText: 'کد پروژه',
+                      border: OutlineInputBorder(),
                     ),
                   ),
-                );
-              },
+                ),
+                SizedBox(
+                  width: 260,
+                  child: TextField(
+                    controller: _titleCtrl,
+                    focusNode: _titleFocusNode,
+                    decoration: const InputDecoration(
+                      labelText: 'عنوان پروژه',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 220,
+                  child: TextField(
+                    controller: _shortTitleCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'عنوان خلاصه (اختیاری)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 160,
+                  child: TextField(
+                    controller: _typeCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'نوع پروژه',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 160,
+                  child: TextField(
+                    controller: _methodCtrl,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _addProject(),
+                    decoration: const InputDecoration(
+                      labelText: 'روش اجرا',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: () => _addProject(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('ثبت پروژه'),
+                ),
+              ],
             ),
-          ),
+          if (compact && _isSearchExpanded) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _searchCtrl,
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'جستجو در فهرست',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  tooltip: 'بستن جستجو',
+                  onPressed: () => setState(() {
+                    _isSearchExpanded = false;
+                    _searchCtrl.clear();
+                  }),
+                  icon: const Icon(Icons.close),
+                ),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ],
+          if (!compact) ...[
+            const SizedBox(height: 16),
+            _projectFilterBar(showSearch: true),
+          ],
+          const SizedBox(height: 8),
+          Expanded(child: _buildProjectList(filteredItems, designPositions)),
         ],
       ),
     );
   }
+
+  Widget _buildCompactActions() {
+    final activeFilters =
+        (_filterFyId == null ? 0 : 1) + (_filterDesignId == null ? 0 : 1);
+    return Row(
+      children: [
+        IconButton(
+          tooltip: 'افزودن پروژه',
+          onPressed: _showAddProjectDialog,
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+        Badge(
+          isLabelVisible: activeFilters > 0,
+          label: Text('$activeFilters'),
+          child: IconButton(
+            tooltip: 'فیلتر پروژه‌ها',
+            onPressed: _showProjectFilters,
+            icon: const Icon(Icons.filter_list),
+          ),
+        ),
+        IconButton(
+          tooltip: _isSearchExpanded ? 'بستن جستجو' : 'جستجو',
+          onPressed: () => setState(() {
+            _isSearchExpanded = !_isSearchExpanded;
+            if (!_isSearchExpanded) _searchCtrl.clear();
+          }),
+          icon: Icon(_isSearchExpanded ? Icons.close : Icons.search),
+        ),
+        const Spacer(),
+        Text('پروژه‌ها', style: Theme.of(context).textTheme.titleMedium),
+      ],
+    );
+  }
+
+  Widget _buildProjectList(
+    List<Map<String, dynamic>> projects,
+    List<ListGroupPosition> designPositions,
+  ) {
+    final numberFormat = intl.NumberFormat('#,###');
+    return ListView.builder(
+      itemCount: projects.length,
+      itemBuilder: (context, index) {
+        final project = projects[index];
+        final id = project['id'] as int;
+        final title = project['title'].toString();
+        final shortTitle = project['short_title']?.toString();
+        final compact = MediaQuery.sizeOf(context).width < 600;
+        final metrics = _projectBudgetMetrics(id);
+        final rowColor = _alternatingRowColor(
+          context,
+          designPositions[index].groupIndex,
+        );
+        return AlternatingBorderCard(
+          color: rowColor,
+          borderColor: alternatingBorderColor(
+            context,
+            index,
+            backgroundColor: rowColor,
+          ),
+          child: ListTile(
+            title: Text(
+              '${compact && (shortTitle?.isNotEmpty ?? false) ? shortTitle : title}'
+              '${project['code'] != null && project['code'].toString().isNotEmpty ? ' (${project['code']})' : ''}',
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${compact && (shortTitle?.isNotEmpty ?? false) ? '$title | ' : ''}طرح: ${project['design_title']} | سال: ${project['fiscal_year_title']} | نوع: ${project['project_type'] ?? '-'} | اجرا: ${project['execution_method'] ?? '-'}',
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 2,
+                  children: [
+                    _projectAmount(
+                      'تخصیص کل',
+                      metrics['allocated']!,
+                      Colors.indigo,
+                      numberFormat,
+                    ),
+                    _projectAmount(
+                      'مصرف شده',
+                      metrics['consumed']!,
+                      Colors.deepOrange,
+                      numberFormat,
+                    ),
+                    _projectAmount(
+                      'باقیمانده',
+                      metrics['remaining']!,
+                      metrics['remaining']! < 0
+                          ? Colors.red
+                          : Colors.green.shade700,
+                      numberFormat,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'ویرایش',
+                  icon: const Icon(Icons.edit, color: Colors.blue),
+                  onPressed: () => _editProject(project),
+                ),
+                IconButton(
+                  tooltip: 'حذف',
+                  icon: const Icon(Icons.delete, color: Colors.red),
+                  onPressed: () => widget.onDelete(id, title),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _projectAmount(
+    String label,
+    double amount,
+    Color color,
+    intl.NumberFormat numberFormat,
+  ) => Text.rich(
+    TextSpan(
+      text: '$label: ',
+      style: TextStyle(color: color),
+      children: [
+        TextSpan(
+          text: '${numberFormat.format(amount)} ریال',
+          style: TextStyle(color: color, fontWeight: FontWeight.bold),
+        ),
+      ],
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------
