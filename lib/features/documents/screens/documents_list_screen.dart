@@ -31,6 +31,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
   final _searchController = TextEditingController();
   List<Map<String, dynamic>> _documents = [];
   int? _filterFiscalYearId;
+  int? _filterDesignId;
   int? _filterUnitSignerId;
   int? _filterPersonId;
   String? _filterPaymentStatus;
@@ -1014,7 +1015,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
 
   List<Map<String, dynamic>> get _unitFilterOptions {
     final options = <int, Map<String, dynamic>>{};
-    for (final document in _documents) {
+    for (final document in _documentsForSelectedBudget()) {
       final workItems =
           document['related_work_items'] as List? ?? const <Object?>[];
       for (final workItem in workItems) {
@@ -1037,7 +1038,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
 
   List<Map<String, dynamic>> get _personFilterOptions {
     final options = <int, Map<String, dynamic>>{};
-    for (final document in _documents) {
+    for (final document in _documentsForSelectedBudget()) {
       final id = document['person_id'];
       if (id is int) options[id] = document;
     }
@@ -1047,6 +1048,62 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
           b['person_name']?.toString() ?? '',
         ),
       );
+  }
+
+  List<Map<String, dynamic>> get _designFilterOptions {
+    final options = <int, Map<String, dynamic>>{};
+    for (final document in _documents) {
+      if (_filterFiscalYearId != null &&
+          document['fiscal_year_id'] != _filterFiscalYearId) {
+        continue;
+      }
+      final workItems =
+          document['related_work_items'] as List? ?? const <Object?>[];
+      for (final workItem in workItems.whereType<Map<String, dynamic>>()) {
+        final designId = workItem['design_id'];
+        if (designId is int) {
+          options[designId] = {
+            'id': designId,
+            'title': workItem['design_title']?.toString() ?? '',
+            'short_title': workItem['design_short_title']?.toString() ?? '',
+          };
+        }
+      }
+    }
+    return options.values.toList()
+      ..sort((a, b) => a['title'].toString().compareTo(b['title'].toString()));
+  }
+
+  List<Map<String, dynamic>> _documentsForSelectedBudget() =>
+      _documents.where((document) {
+        if (_filterFiscalYearId != null &&
+            document['fiscal_year_id'] != _filterFiscalYearId) {
+          return false;
+        }
+        return _filterDesignId == null ||
+            _documentHasDesign(document, _filterDesignId!);
+      }).toList();
+
+  bool _documentHasDesign(Map<String, dynamic> document, int designId) {
+    final workItems =
+        document['related_work_items'] as List? ?? const <Object?>[];
+    return workItems.whereType<Map<String, dynamic>>().any(
+      (workItem) => workItem['design_id'] == designId,
+    );
+  }
+
+  List<String> _relatedWorkItemTitles(
+    Map<String, dynamic> document,
+    String field,
+  ) {
+    final workItems =
+        document['related_work_items'] as List? ?? const <Object?>[];
+    return workItems
+        .whereType<Map<String, dynamic>>()
+        .map((workItem) => workItem[field]?.toString().trim() ?? '')
+        .where((title) => title.isNotEmpty)
+        .toSet()
+        .toList();
   }
 
   @override
@@ -1094,6 +1151,14 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
         document['payment_date'],
         document['payment_notes'],
         document['item_search_text'],
+        ...workItems
+            .whereType<Map<String, dynamic>>()
+            .expand(
+              (workItem) => [
+                workItem['design_title'],
+                workItem['project_title'],
+              ],
+            ),
       ].whereType<Object>().join(' ').toLowerCase();
       return normalizeDigits(searchable).contains(normalizeDigits(query));
     }).toList();
@@ -1205,9 +1270,92 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                       ),
                                     ),
                                 ],
-                                onChanged: (value) => setState(
-                                  () => _filterFiscalYearId = value,
+                                onChanged: (value) => setState(() {
+                                  _filterFiscalYearId = value;
+                                  if (!_designFilterOptions.any(
+                                    (design) => design['id'] == _filterDesignId,
+                                  )) {
+                                    _filterDesignId = null;
+                                  }
+                                  _filterUnitSignerId = null;
+                                  _filterPersonId = null;
+                                }),
+                              ),
+                            ),
+                            SizedBox(
+                              width: fieldWidth(280),
+                              child: DropdownButtonFormField<int?>(
+                                key: ValueKey((
+                                  _filterFiscalYearId,
+                                  _filterDesignId,
+                                )),
+                                initialValue: _filterDesignId,
+                                isExpanded: true,
+                                style: filterStyle,
+                                iconEnabledColor: colors.onSurface,
+                                decoration: decoration.copyWith(
+                                  labelText: 'فیلتر طرح',
+                                  labelStyle: TextStyle(
+                                    color: colors.onSurface,
+                                  ),
+                                  floatingLabelStyle: TextStyle(
+                                    color: colors.primary,
+                                  ),
                                 ),
+                                items: [
+                                  DropdownMenuItem<int?>(
+                                    value: null,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'همه طرح‌ها',
+                                      textAlign: TextAlign.right,
+                                      style: dropdownTextStyle,
+                                    ),
+                                  ),
+                                  for (final design in _designFilterOptions)
+                                    DropdownMenuItem<int?>(
+                                      value: design['id'] as int,
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: Text(
+                                        design['title'].toString(),
+                                        textAlign: TextAlign.right,
+                                        softWrap: true,
+                                        style: dropdownTextStyle,
+                                      ),
+                                    ),
+                                ],
+                                selectedItemBuilder: (context) => [
+                                  const Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      'همه طرح‌ها',
+                                      textAlign: TextAlign.right,
+                                    ),
+                                  ),
+                                  for (final design in _designFilterOptions)
+                                    Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: Text(
+                                        (design['short_title']
+                                                        ?.toString()
+                                                        .trim()
+                                                        .isNotEmpty ==
+                                                    true
+                                                ? design['short_title']
+                                                : design['title'])
+                                            .toString(),
+                                        textAlign: TextAlign.right,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: dropdownTextStyle,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (value) => setState(() {
+                                  _filterDesignId = value;
+                                  _filterUnitSignerId = null;
+                                  _filterPersonId = null;
+                                }),
                               ),
                             ),
                             SizedBox(
@@ -1446,37 +1594,81 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    ListTile(
-                                      dense: true,
-                                      minVerticalPadding: 8,
-                                      contentPadding:
-                                          const EdgeInsetsDirectional.fromSTEB(
-                                            12,
-                                            6,
-                                            12,
-                                            6,
-                                          ),
+                                    InkWell(
                                       onTap: () =>
                                           _showDocumentDetails(document),
-                                      title: Text(
-                                        'سند ${document['document_number']} - ${document['person_name']}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
+                                      child: Padding(
+                                        padding:
+                                            const EdgeInsetsDirectional.fromSTEB(
+                                              12,
+                                              10,
+                                              12,
+                                              4,
+                                            ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Text(
+                                              'سند ${document['document_number']} - ${document['person_name']}',
+                                              softWrap: true,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              'تاریخ: ${document['document_date']}',
+                                              softWrap: true,
+                                            ),
+                                            Text(
+                                              'سال مالی: ${document['fiscal_year_title']}',
+                                              softWrap: true,
+                                            ),
+                                            Text(
+                                              'مبلغ: ${_amountFormat.format(amount)} ریال',
+                                              softWrap: true,
+                                            ),
+                                            Text(
+                                              'وضعیت پرداخت: ${_hasPaymentDetails(document) ? 'اطلاعات پرداخت ثبت شده' : 'اطلاعات پرداخت ثبت نشده'}',
+                                              softWrap: true,
+                                            ),
+                                            for (final title
+                                                in _relatedWorkItemTitles(
+                                                  document,
+                                                  'design_title',
+                                                ))
+                                              Text(
+                                                'طرح: $title',
+                                                softWrap: true,
+                                              ),
+                                            for (final title
+                                                in _relatedWorkItemTitles(
+                                                  document,
+                                                  'project_title',
+                                                ))
+                                              Text(
+                                                'پروژه: $title',
+                                                softWrap: true,
+                                              ),
+                                          ],
                                         ),
                                       ),
-                                      subtitle: Text(
-                                        'تاریخ: ${document['document_date']}'
-                                        ' | سال مالی: ${document['fiscal_year_title']}'
-                                        ' | مبلغ: ${_amountFormat.format(amount)} ریال'
-                                        '${_hasPaymentDetails(document) ? ' | اطلاعات پرداخت ثبت شده' : ' | اطلاعات پرداخت ثبت نشده'}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      trailing: Wrap(
-                                        spacing: 0,
-                                        children: [
+                                    ),
+                                    Padding(
+                                      padding:
+                                          const EdgeInsetsDirectional.fromSTEB(
+                                            8,
+                                            0,
+                                            8,
+                                            4,
+                                          ),
+                                      child: Align(
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child: Wrap(
+                                          spacing: 0,
+                                          children: [
                                           IconButton(
                                             tooltip: 'ویرایش سند',
                                             visualDensity:
@@ -1550,6 +1742,7 @@ class _DocumentsListScreenState extends State<DocumentsListScreen> {
                                           ),
                                         ],
                                       ),
+                                    ),
                                     ),
                                     if (matchingReceipts.isNotEmpty)
                                       Padding(
