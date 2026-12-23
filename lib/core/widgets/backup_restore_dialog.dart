@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'dart:convert';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -10,13 +9,11 @@ import 'package:intl/intl.dart' as intl;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:open_filex/open_filex.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../database/database_service.dart';
 
 class BackupRestoreDialog extends StatefulWidget {
-  final VoidCallback onDatabaseRestored;
+  final Future<void> Function() onDatabaseRestored;
 
   const BackupRestoreDialog({super.key, required this.onDatabaseRestored});
 
@@ -191,7 +188,7 @@ class _BackupRestoreDialogState extends State<BackupRestoreDialog> {
         (key, value) => MapEntry(key.toString(), value.toString()),
       );
       await DatabaseService.instance.saveAppSettings(settings);
-      widget.onDatabaseRestored();
+      await widget.onDatabaseRestored();
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -267,7 +264,7 @@ class _BackupRestoreDialogState extends State<BackupRestoreDialog> {
       // بازیابی اطلاعات
       await DatabaseService.instance.restoreDatabaseFrom(pickedPath);
 
-      widget.onDatabaseRestored();
+      await widget.onDatabaseRestored();
 
       if (mounted) {
         Navigator.pop(context);
@@ -390,7 +387,7 @@ class _BackupRestoreDialogState extends State<BackupRestoreDialog> {
 }
 
 class BackupRestoreAction extends StatelessWidget {
-  final VoidCallback onDatabaseRestored;
+  final Future<void> Function() onDatabaseRestored;
 
   const BackupRestoreAction({super.key, required this.onDatabaseRestored});
 

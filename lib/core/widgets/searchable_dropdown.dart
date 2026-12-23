@@ -128,30 +128,23 @@ class _SearchableDropdownFormFieldState<T>
         final selectedFilters = <String, String>{};
         final screenSize = MediaQuery.sizeOf(dialogContext);
         final dialogWidth = math
-            .min(
-              widget.filters.isEmpty ? 560.0 : 1000.0,
-              screenSize.width - 48,
-            )
+            .min(widget.filters.isEmpty ? 560.0 : 1000.0, screenSize.width - 48)
             .toDouble();
         final dialogHeight = math
-            .min(
-              widget.filters.isEmpty ? 420.0 : 850.0,
-              screenSize.height - 48,
-            )
+            .min(widget.filters.isEmpty ? 420.0 : 850.0, screenSize.height - 48)
             .toDouble();
         return StatefulBuilder(
           builder: (context, setDialogState) {
-            final filtered =
-                widget.options.where((option) {
-                  final text =
-                      '${option.title} ${option.subtitle ?? ''}'.toLowerCase();
-                  return text.contains(query.toLowerCase()) &&
-                      widget.filters.every((filter) {
-                        final selected = selectedFilters[filter.key];
-                        return selected == null ||
-                            option.filterValues[filter.key] == selected;
-                      });
-                }).toList();
+            final filtered = widget.options.where((option) {
+              final text = '${option.title} ${option.subtitle ?? ''}'
+                  .toLowerCase();
+              return text.contains(query.toLowerCase()) &&
+                  widget.filters.every((filter) {
+                    final selected = selectedFilters[filter.key];
+                    return selected == null ||
+                        option.filterValues[filter.key] == selected;
+                  });
+            }).toList();
             if (!didScrollToSelectedOption &&
                 filtered.any((option) => option.value == widget.value)) {
               didScrollToSelectedOption = true;
@@ -224,8 +217,8 @@ class _SearchableDropdownFormFieldState<T>
                             spacing: 12,
                             runSpacing: 10,
                             children: [
-                              for (final entry in
-                                  widget.filters.asMap().entries)
+                              for (final entry
+                                  in widget.filters.asMap().entries)
                                 SizedBox(
                                   width: filterWidth,
                                   child: _buildFilterSelector(
@@ -235,14 +228,14 @@ class _SearchableDropdownFormFieldState<T>
                                       filterIndex: entry.key,
                                       selectedFilters: selectedFilters,
                                     ),
-                                    value: selectedFilters[
-                                      entry.value.key
-                                    ],
+                                    value: selectedFilters[entry.value.key],
                                     onChanged: (value) {
                                       setDialogState(() {
                                         if (widget.cascadeFilters) {
-                                          for (final child in widget.filters
-                                              .skip(entry.key + 1)) {
+                                          for (final child
+                                              in widget.filters.skip(
+                                                entry.key + 1,
+                                              )) {
                                             selectedFilters.remove(child.key);
                                           }
                                         }
@@ -263,13 +256,12 @@ class _SearchableDropdownFormFieldState<T>
                         const Divider(height: 1),
                         Expanded(
                           child: filtered.isEmpty
-                              ? const Center(
-                                  child: Text('گزینه‌ای پیدا نشد.'),
-                                )
+                              ? const Center(child: Text('گزینه‌ای پیدا نشد.'))
                               : ListView.builder(
                                   controller: optionScrollController,
-                                  scrollCacheExtent:
-                                      ScrollCacheExtent.pixels(dialogHeight),
+                                  scrollCacheExtent: ScrollCacheExtent.pixels(
+                                    dialogHeight,
+                                  ),
                                   itemCount: filtered.length,
                                   itemBuilder: (context, index) {
                                     final option = filtered[index];
@@ -298,6 +290,9 @@ class _SearchableDropdownFormFieldState<T>
                                               textAlign: TextAlign.right,
                                             ),
                                       selected: selected,
+                                      selectedTileColor: Theme.of(context)
+                                          .colorScheme
+                                          .primaryContainer,
                                       onTap: () => Navigator.pop(
                                         dialogContext,
                                         option.value,
@@ -349,9 +344,7 @@ class _SearchableDropdownFormFieldState<T>
       child: InkWell(
         onTap: () async {
           final screenSize = MediaQuery.sizeOf(context);
-          final dialogWidth = math
-              .min(620.0, screenSize.width - 48)
-              .toDouble();
+          final dialogWidth = math.min(620.0, screenSize.width - 48).toDouble();
           final dialogHeight = math
               .min(700.0, screenSize.height - 48)
               .toDouble();
@@ -383,18 +376,15 @@ class _SearchableDropdownFormFieldState<T>
                               filterContext,
                               title: filter.allLabel,
                               selected: value == null,
-                              onTap: () =>
-                                  Navigator.pop(filterContext, ''),
+                              onTap: () => Navigator.pop(filterContext, ''),
                             ),
                             for (final option in options)
                               _buildFilterOptionTile(
                                 filterContext,
                                 title: option.title,
                                 selected: option.value == value,
-                                onTap: () => Navigator.pop(
-                                  filterContext,
-                                  option.value,
-                                ),
+                                onTap: () =>
+                                    Navigator.pop(filterContext, option.value),
                               ),
                           ],
                         ),
@@ -433,11 +423,7 @@ class _SearchableDropdownFormFieldState<T>
   }) {
     return ListTile(
       selected: selected,
-      title: Text(
-        title,
-        textAlign: TextAlign.right,
-        softWrap: true,
-      ),
+      title: Text(title, textAlign: TextAlign.right, softWrap: true),
       onTap: onTap,
     );
   }

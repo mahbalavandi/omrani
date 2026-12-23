@@ -83,6 +83,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
         (_issueDocKey.currentState as dynamic)?.refreshData();
       } else if (index == 1) {
         (_allocationKey.currentState as dynamic)?.refreshData();
+      } else if (index == 2) {
+        (_personsKey.currentState as dynamic)?.refreshData();
       } else if (index == 4) {
         (_reportsKey.currentState as dynamic)?.refreshData();
       } else if (index == 5) {
@@ -188,18 +190,17 @@ class _MainShellScreenState extends State<MainShellScreen> {
   void _openBackupDialog() {
     showDialog(
       context: context,
-      builder:
-          (_) => BackupRestoreDialog(
-            onDatabaseRestored: () {
-              (_issueDocKey.currentState as dynamic)?.refreshData();
-              (_allocationKey.currentState as dynamic)?.refreshData();
-              (_personsKey.currentState as dynamic)?.refreshData();
-              (_definitionsKey.currentState as dynamic)?.refreshData();
-              (_reportsKey.currentState as dynamic)?.refreshData();
-              (_workItemsKey.currentState as dynamic)?.refreshData();
-              (_settingsKey.currentState as dynamic)?.refreshData();
-            },
-          ),
+      builder: (_) => BackupRestoreDialog(
+        onDatabaseRestored: () async {
+          await (_issueDocKey.currentState as dynamic)?.refreshData();
+          await (_allocationKey.currentState as dynamic)?.refreshData();
+          await (_personsKey.currentState as dynamic)?.refreshData();
+          await (_definitionsKey.currentState as dynamic)?.refreshData();
+          await (_reportsKey.currentState as dynamic)?.refreshData();
+          await (_workItemsKey.currentState as dynamic)?.refreshData();
+          await (_settingsKey.currentState as dynamic)?.refreshData();
+        },
+      ),
     );
   }
 }
