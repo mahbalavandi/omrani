@@ -25,6 +25,7 @@ class _AllocationScreenState extends State<AllocationScreen> {
   final _numberFormat = intl.NumberFormat('#,###');
 
   List _projects = [];
+  List _designs = [];
   List _resources = [];
   List _fasls = [];
   List _paymentTypes = [];
@@ -35,6 +36,7 @@ class _AllocationScreenState extends State<AllocationScreen> {
   int? _selectedFaslId;
   int? _selectedPaymentTypeId;
   bool _isAmendment = false;
+  int? _historyDesignId;
   int? _historyProjectId;
   int? _historyResourceId;
   int? _historyFaslId;
@@ -42,6 +44,7 @@ class _AllocationScreenState extends State<AllocationScreen> {
   bool _historySortAscending = true;
 
   int get _activeHistoryFilterCount =>
+      (_historyDesignId == null ? 0 : 1) +
       (_historyProjectId == null ? 0 : 1) +
       (_historyResourceId == null ? 0 : 1) +
       (_historyFaslId == null ? 0 : 1);
@@ -67,6 +70,7 @@ class _AllocationScreenState extends State<AllocationScreen> {
   Future<void> _loadLookupsAndHistory() async {
     final db = await DatabaseService.instance.database;
 
+    final designs = await db.query('designs');
     final projects = await db.query('projects');
     final resources = await db.query('resources');
     final fasls = await db.query('fasls');
@@ -100,16 +104,40 @@ class _AllocationScreenState extends State<AllocationScreen> {
     ''');
 
     setState(() {
+      _designs = designs;
       _projects = projects;
       _resources = resources;
       _fasls = fasls;
       _paymentTypes = paymentTypes;
       _allocationsHistory = history;
-      if (!_containsId(projects, _historyProjectId)) _historyProjectId = null;
-      if (!_containsId(resources, _historyResourceId)) {
+      if (!_containsId(designs, _historyDesignId)) _historyDesignId = null;
+      if (!_containsId(
+        _projectsForDesign(_historyDesignId),
+        _historyProjectId,
+      )) {
+        _historyProjectId = null;
+      }
+      if (!_containsId(
+        _historyLookupOptions(
+          idField: 'resource_id',
+          designId: _historyDesignId,
+          projectId: _historyProjectId,
+        ),
+        _historyResourceId,
+      )) {
         _historyResourceId = null;
       }
-      if (!_containsId(fasls, _historyFaslId)) _historyFaslId = null;
+      if (!_containsId(
+        _historyLookupOptions(
+          idField: 'fasl_id',
+          designId: _historyDesignId,
+          projectId: _historyProjectId,
+          resourceId: _historyResourceId,
+        ),
+        _historyFaslId,
+      )) {
+        _historyFaslId = null;
+      }
 
       _selectedProjectId = _selectionOrFirst(projects, _selectedProjectId);
       _selectedResourceId = _selectionOrFirst(resources, _selectedResourceId);
@@ -124,12 +152,45 @@ class _AllocationScreenState extends State<AllocationScreen> {
   bool _containsId(List rows, int? id) =>
       id != null && rows.any((row) => row['id'] == id);
 
+  List<Map<String, dynamic>> _projectsForDesign(int? designId) => _projects
+      .where((project) => designId == null || project['design_id'] == designId)
+      .cast<Map<String, dynamic>>()
+      .toList();
+
+  List<Map<String, dynamic>> _historyLookupOptions({
+    required String idField,
+    int? designId,
+    int? projectId,
+    int? resourceId,
+  }) {
+    final availableIds = _allocationsHistory
+        .where(
+          (row) =>
+              (designId == null || row['design_id'] == designId) &&
+              (projectId == null || row['project_id'] == projectId) &&
+              (resourceId == null || row['resource_id'] == resourceId),
+        )
+        .map((row) => row[idField])
+        .toSet();
+    final source = switch (idField) {
+      'resource_id' => _resources,
+      'fasl_id' => _fasls,
+      _ => const <Map<String, dynamic>>[],
+    };
+    return source
+        .where((item) => availableIds.contains(item['id']))
+        .cast<Map<String, dynamic>>()
+        .toList();
+  }
+
   List<Map<String, dynamic>> get _visibleHistory {
     final query = _historySearchCtrl.text.trim().toLowerCase();
     final rows =
         _allocationsHistory
             .where(
               (row) =>
+                  (_historyDesignId == null ||
+                      row['design_id'] == _historyDesignId) &&
                   (_historyProjectId == null ||
                       row['project_id'] == _historyProjectId) &&
                   (_historyResourceId == null ||
@@ -189,6 +250,7 @@ class _AllocationScreenState extends State<AllocationScreen> {
 
   Future<void> _showHistoryFilters() async {
     var projectId = _historyProjectId;
+    var designId = _historyDesignId;
     var resourceId = _historyResourceId;
     var faslId = _historyFaslId;
     var sortBy = _historySortBy;
@@ -228,24 +290,50 @@ class _AllocationScreenState extends State<AllocationScreen> {
                   child: ListView(
                     children: [
                       _historyFilter(
+                        label: 'طرح',
+                        rows: _designs.cast<Map<String, dynamic>>(),
+                        selectedId: designId,
+                        onChanged: (value) => setSheetState(() {
+                          designId = value;
+                          projectId = null;
+                          resourceId = null;
+                          faslId = null;
+                        }),
+                      ),
+                      const SizedBox(height: 12),
+                      _historyFilter(
                         label: 'پروژه',
-                        rows: _projects,
+                        rows: _projectsForDesign(designId),
                         selectedId: projectId,
-                        onChanged: (value) =>
-                            setSheetState(() => projectId = value),
+                        onChanged: (value) => setSheetState(() {
+                          projectId = value;
+                          resourceId = null;
+                          faslId = null;
+                        }),
                       ),
                       const SizedBox(height: 12),
                       _historyFilter(
                         label: 'منبع مالی',
-                        rows: _resources,
+                        rows: _historyLookupOptions(
+                          idField: 'resource_id',
+                          designId: designId,
+                          projectId: projectId,
+                        ),
                         selectedId: resourceId,
-                        onChanged: (value) =>
-                            setSheetState(() => resourceId = value),
+                        onChanged: (value) => setSheetState(() {
+                          resourceId = value;
+                          faslId = null;
+                        }),
                       ),
                       const SizedBox(height: 12),
                       _historyFilter(
                         label: 'فصل',
-                        rows: _fasls,
+                        rows: _historyLookupOptions(
+                          idField: 'fasl_id',
+                          designId: designId,
+                          projectId: projectId,
+                          resourceId: resourceId,
+                        ),
                         selectedId: faslId,
                         onChanged: (value) =>
                             setSheetState(() => faslId = value),
@@ -295,6 +383,7 @@ class _AllocationScreenState extends State<AllocationScreen> {
                     TextButton(
                       onPressed: () => setSheetState(() {
                         projectId = null;
+                        designId = null;
                         resourceId = null;
                         faslId = null;
                         sortBy = 'project_title';
@@ -307,6 +396,7 @@ class _AllocationScreenState extends State<AllocationScreen> {
                       onPressed: () {
                         setState(() {
                           _historyProjectId = projectId;
+                          _historyDesignId = designId;
                           _historyResourceId = resourceId;
                           _historyFaslId = faslId;
                           _historySortBy = sortBy;
@@ -425,8 +515,8 @@ class _AllocationScreenState extends State<AllocationScreen> {
                 ? null
                 : const TabBar(
                     tabs: [
-                      Tab(icon: Icon(Icons.add_card), text: 'ثبت تخصیص'),
-                      Tab(icon: Icon(Icons.history), text: 'تاریخچه'),
+                      Tab(icon: Icon(Icons.add_card), text: 'ثبت تخصیص جدید'),
+                      Tab(icon: Icon(Icons.history), text: 'تخصیص‌ها'),
                     ],
                   ),
           ),
@@ -674,30 +764,58 @@ class _AllocationScreenState extends State<AllocationScreen> {
               runSpacing: 8,
               children: [
                 SizedBox(
+                  width: 240,
+                  child: _historyFilter(
+                    label: 'طرح',
+                    rows: _designs,
+                    selectedId: _historyDesignId,
+                    onChanged: (value) => setState(() {
+                      _historyDesignId = value;
+                      _historyProjectId = null;
+                      _historyResourceId = null;
+                      _historyFaslId = null;
+                    }),
+                  ),
+                ),
+                SizedBox(
                   width: 190,
                   child: _historyFilter(
                     label: 'پروژه',
-                    rows: _projects,
+                    rows: _projectsForDesign(_historyDesignId),
                     selectedId: _historyProjectId,
-                    onChanged: (value) =>
-                        setState(() => _historyProjectId = value),
+                    onChanged: (value) => setState(() {
+                      _historyProjectId = value;
+                      _historyResourceId = null;
+                      _historyFaslId = null;
+                    }),
                   ),
                 ),
                 SizedBox(
                   width: 170,
                   child: _historyFilter(
                     label: 'منبع مالی',
-                    rows: _resources,
+                    rows: _historyLookupOptions(
+                      idField: 'resource_id',
+                      designId: _historyDesignId,
+                      projectId: _historyProjectId,
+                    ),
                     selectedId: _historyResourceId,
-                    onChanged: (value) =>
-                        setState(() => _historyResourceId = value),
+                    onChanged: (value) => setState(() {
+                      _historyResourceId = value;
+                      _historyFaslId = null;
+                    }),
                   ),
                 ),
                 SizedBox(
                   width: 170,
                   child: _historyFilter(
                     label: 'فصل',
-                    rows: _fasls,
+                    rows: _historyLookupOptions(
+                      idField: 'fasl_id',
+                      designId: _historyDesignId,
+                      projectId: _historyProjectId,
+                      resourceId: _historyResourceId,
+                    ),
                     selectedId: _historyFaslId,
                     onChanged: (value) =>
                         setState(() => _historyFaslId = value),
@@ -774,72 +892,174 @@ class _AllocationScreenState extends State<AllocationScreen> {
                         margin: const EdgeInsets.only(bottom: 8),
                         decoration: BoxDecoration(
                           border: Border(
-                            right: BorderSide(color: designBorderColor, width: 4),
+                            right: BorderSide(
+                              color: designBorderColor,
+                              width: 4,
+                            ),
                           ),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Card(
                           color: rowColor,
                           margin: EdgeInsets.zero,
-                          child: ListTile(
-                            leading: Icon(
-                              isAmend
-                                  ? Icons.edit_note
-                                  : Icons.add_circle_outline,
-                              color: isAmend
-                                  ? Colors.orange.shade800
-                                  : Colors.indigo,
-                            ),
-                            title: Text(
-                              '${row['project_title']} | ${row['resource_title']}',
-                            ),
-                            subtitle: Text(
-                              'فصل: ${row['fasl_title']} | نوع: ${row['payment_type_title']} | تاریخ: ${row['allocation_date']}',
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      '${amount >= 0 ? '+' : ''}${_numberFormat.format(amount)}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: amount >= 0
-                                            ? Colors.green.shade800
-                                            : Colors.red.shade700,
+                          child: compact
+                              ? Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            isAmend
+                                                ? Icons.edit_note
+                                                : Icons.add_circle_outline,
+                                            color: isAmend
+                                                ? Colors.orange.shade800
+                                                : Colors.indigo,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              '${amount >= 0 ? '+' : ''}${_numberFormat.format(amount)}',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                color: amount >= 0
+                                                    ? Colors.green.shade800
+                                                    : Colors.red.shade700,
+                                              ),
+                                            ),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'ویرایش',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            icon: const Icon(
+                                              Icons.edit,
+                                              color: Colors.blue,
+                                            ),
+                                            onPressed: () =>
+                                                _editAllocation(row),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'حذف',
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            icon: const Icon(
+                                              Icons.delete,
+                                              color: Colors.red,
+                                            ),
+                                            onPressed: () =>
+                                                _deleteAllocation(row),
+                                          ),
+                                        ],
                                       ),
-                                    ),
-                                    Text(
-                                      isAmend ? 'اصلاحیه' : 'تخصیص اولیه',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: Colors.grey,
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'طرح: ${row['design_title']}',
+                                        softWrap: true,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                                IconButton(
-                                  tooltip: 'ویرایش',
-                                  icon: const Icon(
-                                    Icons.edit,
-                                    color: Colors.blue,
+                                      Text(
+                                        'پروژه: ${row['project_title']}',
+                                        softWrap: true,
+                                      ),
+                                      Text(
+                                        'منبع مالی: ${row['resource_title']}',
+                                        softWrap: true,
+                                      ),
+                                      Text(
+                                        'فصل: ${row['fasl_title']} | نوع اعتبار: ${row['payment_type_title']}',
+                                        softWrap: true,
+                                      ),
+                                      Text(
+                                        'نوع ثبت: ${isAmend ? 'اصلاحیه' : 'تخصیص اولیه'} | تاریخ: ${row['allocation_date']}',
+                                        softWrap: true,
+                                      ),
+                                      if (row['letter_number']
+                                              ?.toString()
+                                              .isNotEmpty ==
+                                          true)
+                                        Text(
+                                          'شماره نامه: ${row['letter_number']}',
+                                          softWrap: true,
+                                        ),
+                                      if (row['description']
+                                              ?.toString()
+                                              .trim()
+                                              .isNotEmpty ==
+                                          true)
+                                        Text(
+                                          'توضیحات: ${row['description']}',
+                                          softWrap: true,
+                                        ),
+                                    ],
                                   ),
-                                  onPressed: () => _editAllocation(row),
-                                ),
-                                IconButton(
-                                  tooltip: 'حذف',
-                                  icon: const Icon(
-                                    Icons.delete,
-                                    color: Colors.red,
+                                )
+                              : ListTile(
+                                  leading: Icon(
+                                    isAmend
+                                        ? Icons.edit_note
+                                        : Icons.add_circle_outline,
+                                    color: isAmend
+                                        ? Colors.orange.shade800
+                                        : Colors.indigo,
                                   ),
-                                  onPressed: () => _deleteAllocation(row),
+                                  title: Text(
+                                    '${row['project_title']} | ${row['resource_title']}',
+                                  ),
+                                  subtitle: Text(
+                                    'فصل: ${row['fasl_title']} | نوع: ${row['payment_type_title']} | تاریخ: ${row['allocation_date']}',
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
+                                        children: [
+                                          Text(
+                                            '${amount >= 0 ? '+' : ''}${_numberFormat.format(amount)}',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: amount >= 0
+                                                  ? Colors.green.shade800
+                                                  : Colors.red.shade700,
+                                            ),
+                                          ),
+                                          Text(
+                                            isAmend ? 'اصلاحیه' : 'تخصیص اولیه',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.grey,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      IconButton(
+                                        tooltip: 'ویرایش',
+                                        icon: const Icon(
+                                          Icons.edit,
+                                          color: Colors.blue,
+                                        ),
+                                        onPressed: () => _editAllocation(row),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'حذف',
+                                        icon: const Icon(
+                                          Icons.delete,
+                                          color: Colors.red,
+                                        ),
+                                        onPressed: () => _deleteAllocation(row),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ],
-                            ),
-                          ),
                         ),
                       );
                     },
