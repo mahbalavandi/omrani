@@ -1446,18 +1446,40 @@ class _ProjectTabState extends State<_ProjectTab> {
             index,
             backgroundColor: rowColor,
           ),
-          child: ListTile(
-            title: Text(
-              '${compact && (shortTitle?.isNotEmpty ?? false) ? shortTitle : title}'
-              '${project['code'] != null && project['code'].toString().isNotEmpty ? ' (${project['code']})' : ''}',
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  '${compact && (shortTitle?.isNotEmpty ?? false) ? '$title | ' : ''}طرح: ${project['design_title']} | سال: ${project['fiscal_year_title']} | نوع: ${project['project_type'] ?? '-'} | اجرا: ${project['execution_method'] ?? '-'}',
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${compact && (shortTitle?.isNotEmpty ?? false) ? shortTitle : title}'
+                        '${project['code'] != null && project['code'].toString().isNotEmpty ? ' (${project['code']})' : ''}',
+                        softWrap: true,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'ویرایش',
+                      icon: const Icon(Icons.edit, color: Colors.blue),
+                      onPressed: () => _editProject(project),
+                    ),
+                    IconButton(
+                      tooltip: 'حذف',
+                      icon: const Icon(Icons.delete, color: Colors.red),
+                      onPressed: () => widget.onDelete(id, title),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
+                if (compact && (shortTitle?.isNotEmpty ?? false))
+                  _projectDetailRow('عنوان کامل', title),
+                _projectDetailRow('طرح', project['design_title']),
+                _projectDetailRow('سال مالی', project['fiscal_year_title']),
+                _projectDetailRow('نوع پروژه', project['project_type']),
+                _projectDetailRow('روش اجرا', project['execution_method']),
+                const SizedBox(height: 6),
                 Wrap(
                   spacing: 12,
                   runSpacing: 2,
@@ -1486,24 +1508,36 @@ class _ProjectTabState extends State<_ProjectTab> {
                 ),
               ],
             ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: 'ویرایش',
-                  icon: const Icon(Icons.edit, color: Colors.blue),
-                  onPressed: () => _editProject(project),
-                ),
-                IconButton(
-                  tooltip: 'حذف',
-                  icon: const Icon(Icons.delete, color: Colors.red),
-                  onPressed: () => widget.onDelete(id, title),
-                ),
-              ],
-            ),
           ),
         );
       },
+    );
+  }
+
+  Widget _projectDetailRow(String label, Object? value) {
+    final text = value?.toString().trim();
+    final displayText = text == null || text.isEmpty ? '-' : text;
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 82,
+            child: Text(
+              '$label:',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              displayText,
+              softWrap: true,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
